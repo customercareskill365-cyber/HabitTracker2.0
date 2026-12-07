@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Habit, HabitLogs } from '../types/habit';
 import {
   formatFullDate,
@@ -9,8 +9,8 @@ import {
   getTodayKey,
   isFutureDate,
 } from '../utils/dates';
-import { HABIT_COLORS, isHabitCompleted } from '../utils/habits';
-import { HabitIcon } from './HabitIcon';
+import { isHabitCompleted } from '../utils/habits';
+import { CheckIcon } from './StitchIcons';
 
 export interface CalendarViewProps {
   habits: Habit[];
@@ -65,10 +65,10 @@ export function CalendarView({
   };
 
   const navBtn =
-    'w-8 h-8 rounded-control bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer';
+    'w-8 h-8 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer';
 
   return (
-    <div data-testid="calendar-view" className="flex flex-col gap-gutter-md md:gap-gutter-lg">
+    <div data-testid="calendar-view" className="flex flex-col gap-gutter-md">
       {/* Habit Filter Pills */}
       <div
         role="group"
@@ -98,13 +98,12 @@ export function CalendarView({
               data-testid={`calendar-filter-${h.id}`}
               aria-pressed={active}
               onClick={() => setSelectedHabitId(h.id)}
-              className={`shrink-0 px-gutter-md py-gutter-xs rounded-full border font-label text-label-md flex items-center gap-gutter-xs transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
+              className={`shrink-0 px-gutter-md py-gutter-xs rounded-full border font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
                 active
                   ? 'bg-primary-container text-on-primary-container border-primary'
                   : 'bg-surface-container-high text-on-surface-variant border-outline-variant hover:border-primary hover:text-primary'
               }`}
             >
-              <HabitIcon icon={h.icon} className="w-3.5 h-3.5" />
               <span className="max-w-[140px] truncate">{h.name}</span>
             </button>
           );
@@ -116,7 +115,7 @@ export function CalendarView({
         {/* Monthly Grid Card */}
         <section
           aria-label="Monthly habit calendar"
-          className="lg:col-span-7 rounded-card bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md"
+          className="lg:col-span-7 rounded-md bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md"
         >
           <div className="flex items-center justify-between gap-gutter-sm">
             <button
@@ -202,7 +201,9 @@ export function CalendarView({
                   type="button"
                   data-testid={`calendar-day-${cell.dateKey}`}
                   aria-label={`${formatFullDate(cell.dateKey)}${isToday ? ' (today)' : ''}`}
-                  aria-pressed={activeHabit ? isHabitCompleted(logs, cell.dateKey, activeHabit.id) : isInspected}
+                  aria-pressed={
+                    activeHabit ? isHabitCompleted(logs, cell.dateKey, activeHabit.id) : isInspected
+                  }
                   disabled={future}
                   onClick={() => {
                     if (activeHabit) {
@@ -211,11 +212,15 @@ export function CalendarView({
                       setInspectedDateKey(cell.dateKey);
                     }
                   }}
-                  className={`aspect-square rounded-control border flex items-center justify-center font-mono text-mono-md tabular-nums transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${cellStyle} ${
+                  className={`aspect-square rounded border flex items-center justify-center font-mono text-mono-md tabular-nums transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${cellStyle} ${
                     !cell.inCurrentMonth ? 'opacity-40' : ''
                   } ${future ? 'opacity-25 pointer-events-none' : 'hover:border-primary'} ${
                     isToday ? 'outline-2 outline-secondary -outline-offset-2' : ''
-                  } ${!activeHabit && isInspected && !isToday ? 'outline-2 outline-primary -outline-offset-2' : ''}`}
+                  } ${
+                    !activeHabit && isInspected && !isToday
+                      ? 'outline-2 outline-primary -outline-offset-2'
+                      : ''
+                  }`}
                 >
                   {cell.dayNumber}
                 </button>
@@ -226,7 +231,7 @@ export function CalendarView({
           <p className="font-label text-label-sm text-outline text-center">
             {activeHabit
               ? `Tap any day to toggle "${activeHabit.name}".`
-              : 'Tap any day to inspect and toggle check-ins.'}
+              : 'Tap any day to inspect and toggle past check-ins.'}
           </p>
         </section>
 
@@ -234,7 +239,7 @@ export function CalendarView({
         <section
           data-testid="calendar-day-detail"
           aria-label="Selected day check-ins"
-          className="lg:col-span-5 rounded-card bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md"
+          className="lg:col-span-5 rounded-md bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md"
         >
           <header className="flex items-center justify-between gap-gutter-sm border-b border-outline-variant pb-gutter-sm">
             <h3 className="font-title text-title-md text-on-surface">
@@ -253,17 +258,14 @@ export function CalendarView({
               No active habits yet. Add a habit from Today to start logging history.
             </p>
           ) : activeHabit ? (
-            <div className="flex flex-col gap-gutter-sm">
-              <p className="font-body text-body-md text-on-surface-variant">
-                Filtering by <span className="text-primary font-semibold">{activeHabit.name}</span>.
-                Tap any past or current day on the calendar to check or uncheck it directly.
-              </p>
-            </div>
+            <p className="font-body text-body-md text-on-surface-variant">
+              Filtering by <span className="text-primary font-semibold">{activeHabit.name}</span>.
+              Tap any past or current day on the calendar to check or uncheck it directly.
+            </p>
           ) : (
             <div className="flex flex-col gap-gutter-sm">
               {habits.map((h) => {
                 const done = isHabitCompleted(logs, inspectedDateKey, h.id);
-                const theme = HABIT_COLORS[h.color] ?? HABIT_COLORS.sky;
                 return (
                   <button
                     key={h.id}
@@ -271,32 +273,24 @@ export function CalendarView({
                     data-testid={`calendar-detail-toggle-${h.id}`}
                     aria-pressed={done}
                     onClick={() => onToggleHabit(h.id, inspectedDateKey)}
-                    className={`w-full flex items-center justify-between gap-gutter-sm p-gutter-sm rounded-control border transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
+                    className={`w-full flex items-center justify-between gap-gutter-sm p-gutter-sm rounded border transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
                       done
                         ? 'bg-surface-container-high border-primary-container'
                         : 'bg-surface-container-low border-outline-variant hover:border-primary'
                     }`}
                   >
-                    <span className="flex items-center gap-gutter-sm min-w-0">
-                      <span
-                        className={`w-7 h-7 rounded-sm flex items-center justify-center shrink-0 ${theme.bgSoft} ${theme.text}`}
-                        aria-hidden="true"
-                      >
-                        <HabitIcon icon={h.icon} className="w-4 h-4" />
-                      </span>
-                      <span className="font-title text-title-md text-on-surface truncate">
-                        {h.name}
-                      </span>
+                    <span className="font-title text-title-md text-on-surface truncate">
+                      {h.name}
                     </span>
                     <span
-                      className={`w-7 h-7 rounded-control border flex items-center justify-center shrink-0 transition-colors duration-state-change ${
+                      className={`w-7 h-7 rounded border flex items-center justify-center shrink-0 transition-colors duration-state-change ${
                         done
                           ? 'bg-primary-container text-on-primary-container border-primary'
                           : 'bg-surface-container-lowest text-outline border-outline-variant'
                       }`}
                       aria-hidden="true"
                     >
-                      {done && <Check className="w-4 h-4 stroke-[3]" />}
+                      {done && <CheckIcon className="w-4 h-4" />}
                     </span>
                   </button>
                 );

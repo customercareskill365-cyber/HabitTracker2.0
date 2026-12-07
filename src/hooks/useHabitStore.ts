@@ -131,7 +131,11 @@ export function applyReorderHabit(
 }
 
 export function useHabitStore(): HabitStore {
-  const [data, setData] = useState<GogigiData>(() => loadGogigiData());
+  const [data, setData] = useState<GogigiData>(() => {
+    const initial = loadGogigiData();
+    saveGogigiData(initial);
+    return initial;
+  });
   const [storageError, setStorageError] = useState<string | null>(null);
   const dataRef = useRef<GogigiData>(data);
 

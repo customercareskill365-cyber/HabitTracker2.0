@@ -122,7 +122,8 @@ describe('regression: localStorage getter that throws SecurityError', () => {
     try {
       assert.equal(getLocalStorageSafe(), undefined);
       const data = loadGogigiData();
-      assert.deepEqual(data.habits, []);
+      assert.equal(data.version, 2);
+      assert.equal(data.habits.length, 6);
       const res = saveGogigiData(data);
       assert.equal(res.ok, false);
       assert.doesNotThrow(() => clearNotifiedKeys());

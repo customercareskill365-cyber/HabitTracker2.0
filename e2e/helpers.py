@@ -10,9 +10,17 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator
 
-from playwright.sync_api import BrowserContext, Locator, Page, expect
+from pathlib import Path
+from playwright.sync_api import Browser, BrowserContext, Locator, Page, expect
 
-from e2e.registry import RunContext
+
+@dataclass
+class RunContext:
+    browser: Browser
+    base_url: str
+    timeout_ms: int = 10_000
+    screenshots_dir: Path | None = None
+    _schema_cache: Any = field(default=None, repr=False)
 
 STORAGE_KEY = "gogigi_data_v1"
 
@@ -796,7 +804,7 @@ def get_app_schema(ctx: RunContext) -> AppSchema:
         ids = get_habit_card_ids(page)
         assert ids, "Probe created habit did not render"
         hid = ids[0]
-        visible_testid(page, f"habit-toggle-{hid}").click()
+        visible_testid(page, f"habit-card-{hid}").click()
         page.wait_for_timeout(100)
 
         raw_after_toggle = page.evaluate(f"() => window.localStorage.getItem({json.dumps(STORAGE_KEY)})")
@@ -922,8 +930,9 @@ def build_seed_data(
     reminder_enabled: bool = False,
     reminder_time: str = "09:00",
     extra_settings: dict[str, Any] | None = None,
+    version: int = 2,
 ) -> dict[str, Any]:
-    """Build a valid gogigi_data_v1 (version: 1) seed payload adapted to detected app schema."""
+    """Build a valid gogigi_data_v1 seed payload adapted to detected app schema."""
     schema = (
         get_app_schema(schema_or_ctx)
         if isinstance(schema_or_ctx, RunContext)
@@ -938,7 +947,7 @@ def build_seed_data(
         settings.update(extra_settings)
 
     return {
-        "version": 1,
+        "version": version,
         "habits": list(habits or []),
         "logs": encode_logs(schema, logs_by_date or {}),
         "settings": settings,

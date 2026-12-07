@@ -9,10 +9,11 @@ import type {
   SaveResult,
   ThemeMode,
 } from '../types/habit.ts';
-import { getTodayKey, isValidDateKey } from './dates.ts';
+import { addDays, getTodayKey, isValidDateKey } from './dates.ts';
 import { clampWeeklyTarget, HABIT_COLORS, HABIT_ICON_IDS, TIME_OF_DAY_OPTIONS } from './habits.ts';
 
 export const STORAGE_KEY = 'gogigi_data_v1';
+export const CURRENT_VERSION = 2;
 export const NOTIFIED_KEY_PREFIX = 'gogigi_notified_';
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -20,10 +21,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   weekStartsOn: 1,
   reminderEnabled: false,
   reminderTime: '09:00',
+  profileName: 'Gogigi',
 };
 
 export const DEFAULT_DATA: GogigiData = {
-  version: 1,
+  version: CURRENT_VERSION,
   habits: [],
   logs: {},
   settings: DEFAULT_SETTINGS,
@@ -31,7 +33,7 @@ export const DEFAULT_DATA: GogigiData = {
 
 export function createDefaultData(): GogigiData {
   return {
-    version: 1,
+    version: CURRENT_VERSION,
     habits: [],
     logs: {},
     settings: { ...DEFAULT_SETTINGS },
@@ -40,45 +42,93 @@ export function createDefaultData(): GogigiData {
 
 export const STARTER_HABITS: Omit<Habit, 'id' | 'order' | 'archived' | 'createdAt'>[] = [
   {
-    name: 'Drink 2L Water',
-    description: 'Stay hydrated throughout the day',
+    name: '90m Deep Study',
+    icon: 'brain',
+    color: 'sky',
+    targetDaysPerWeek: 7,
+    timeOfDay: 'morning',
+  },
+  {
+    name: 'Read 25 Pages',
+    icon: 'book',
+    color: 'sky',
+    targetDaysPerWeek: 7,
+    timeOfDay: 'morning',
+  },
+  {
+    name: '2L Hydration',
     icon: 'droplets',
     color: 'sky',
     targetDaysPerWeek: 7,
     timeOfDay: 'all-day',
   },
   {
-    name: 'Read 20 Minutes',
-    description: 'Books, articles, or deep learning',
-    icon: 'book',
-    color: 'amber',
-    targetDaysPerWeek: 7,
-    timeOfDay: 'morning',
-  },
-  {
-    name: 'Move & Exercise',
-    description: '30 mins walk, run, or workout',
+    name: '30m Strength & Mobility',
     icon: 'dumbbell',
-    color: 'emerald',
-    targetDaysPerWeek: 5,
+    color: 'sky',
+    targetDaysPerWeek: 7,
     timeOfDay: 'afternoon',
   },
   {
-    name: 'Sleep Before 11 PM',
-    description: 'Consistent wind-down routine',
+    name: 'Sketchbook / Design Practice',
+    icon: 'sparkles',
+    color: 'sky',
+    targetDaysPerWeek: 7,
+    timeOfDay: 'evening',
+  },
+  {
+    name: 'No Screens After 10:30 PM',
     icon: 'moon',
-    color: 'indigo',
+    color: 'sky',
     targetDaysPerWeek: 7,
     timeOfDay: 'night',
   },
 ];
 
-const VALID_THEMES = new Set<ThemeMode>(['light', 'dark', 'system']);
-const VALID_COLOR_IDS = new Set<HabitColorId>(Object.keys(HABIT_COLORS) as HabitColorId[]);
-const VALID_ICON_IDS = new Set<HabitIconId>(HABIT_ICON_IDS);
-const VALID_TIME_OF_DAY = new Set<HabitTimeOfDay>(TIME_OF_DAY_OPTIONS.map((o) => o.id));
-const FORBIDDEN_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
-const REMINDER_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+/**
+ * Generates the initial Stitch Cyber Cobalt showcase dataset anchored to `todayKey`
+ * so fresh installs display an authentic, immediately interactive workspace matching the design.
+ */
+export function createShowcaseData(todayKey: string = getTodayKey()): GogigiData {
+  const createdAt = `${todayKey}T00:00:00.000Z`;
+  const habits: Habit[] = STARTER_HABITS.map((starter, idx) => ({
+    ...starter,
+    id: `stitch-${idx + 1}`,
+    order: idx,
+    archived: false,
+    createdAt,
+  }));
+
+  const logs: HabitLogs = {};
+  const mark = (offsetDays: number, habitId: string) => {
+    const key = addDays(todayKey, offsetDays);
+    if (!logs[key]) logs[key] = {};
+    logs[key][habitId] = true;
+  };
+
+  // 90m Deep Study: 14-day streak ending today
+  for (let d = 0; d < 14; d++) mark(-d, 'stitch-1');
+  // Read 25 Pages: 9-day streak ending today + earlier history
+  for (let d = 0; d < 9; d++) mark(-d, 'stitch-2');
+  for (let d = 10; d < 14; d++) mark(-d, 'stitch-2');
+  // 2L Hydration: 21-day streak ending today (Top Habit Streak)
+  for (let d = 0; d < 21; d++) mark(-d, 'stitch-3');
+  // 30m Strength & Mobility: 6-day streak ending today + earlier history
+  for (let d = 0; d < 6; d++) mark(-d, 'stitch-4');
+  for (let d = 7; d < 12; d++) mark(-d, 'stitch-4');
+  // Sketchbook / Design Practice: 11-day streak ending yesterday (today pending)
+  for (let d = 1; d <= 11; d++) mark(-d, 'stitch-5');
+  // No Screens After 10:30 PM: 4-day streak ending yesterday (today pending)
+  for (let d = 1; d <= 4; d++) mark(-d, 'stitch-6');
+  mark(-6, 'stitch-6');
+
+  return {
+    version: CURRENT_VERSION,
+    habits,
+    logs,
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
 
 /**
  * Safely resolves `localStorage`: some browsers (privacy modes, sandboxed iframes) throw a
@@ -121,13 +171,24 @@ function sanitizeSettings(raw: unknown): AppSettings {
       ? raw.reminderTime
       : DEFAULT_SETTINGS.reminderTime;
 
+  const rawProfileName = typeof raw.profileName === 'string' ? raw.profileName.trim() : '';
+  const profileName = rawProfileName.length > 0 ? rawProfileName.slice(0, 40) : DEFAULT_SETTINGS.profileName;
+
   return {
     theme,
     weekStartsOn,
     reminderEnabled,
     reminderTime,
+    profileName,
   };
 }
+
+const VALID_THEMES = new Set<ThemeMode>(['light', 'dark', 'system']);
+const VALID_COLOR_IDS = new Set<HabitColorId>(Object.keys(HABIT_COLORS) as HabitColorId[]);
+const VALID_ICON_IDS = new Set<HabitIconId>(HABIT_ICON_IDS);
+const VALID_TIME_OF_DAY = new Set<HabitTimeOfDay>(TIME_OF_DAY_OPTIONS.map((o) => o.id));
+const FORBIDDEN_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
+const REMINDER_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function sanitizeHabit(raw: unknown, fallbackOrder: number): Habit | null {
   if (!isPlainObject(raw)) return null;
@@ -222,13 +283,13 @@ function sanitizeLogs(raw: Record<string, unknown>, strict: boolean): HabitLogs 
 export function loadGogigiData(): GogigiData {
   const storage = getLocalStorageSafe();
   if (!storage) {
-    return createDefaultData();
+    return createShowcaseData();
   }
   try {
     const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultData();
+    if (!raw) return createShowcaseData();
     const parsed: unknown = JSON.parse(raw);
-    if (!isPlainObject(parsed)) return createDefaultData();
+    if (!isPlainObject(parsed)) return createShowcaseData();
 
     const habits: Habit[] = [];
     const seenIds = new Set<string>();
@@ -245,14 +306,32 @@ export function loadGogigiData(): GogigiData {
     const logs = isPlainObject(parsed.logs) ? sanitizeLogs(parsed.logs, false) : {};
     const settings = sanitizeSettings(parsed.settings);
 
+    // Upgrade legacy v1 records (which defaulted to theme: 'system' and empty state) to Cyber Cobalt Dark
+    if (parsed.version !== CURRENT_VERSION) {
+      const upgradedSettings: AppSettings = { ...settings, theme: 'dark' };
+      if (habits.length === 0) {
+        const showcase = createShowcaseData();
+        return {
+          ...showcase,
+          settings: upgradedSettings,
+        };
+      }
+      return {
+        version: CURRENT_VERSION,
+        habits,
+        logs,
+        settings: upgradedSettings,
+      };
+    }
+
     return {
-      version: 1,
+      version: CURRENT_VERSION,
       habits,
       logs,
       settings,
     };
   } catch {
-    return createDefaultData();
+    return createShowcaseData();
   }
 }
 
@@ -357,7 +436,7 @@ export function parseGogigiImport(jsonText: string): GogigiData {
   const settings = sanitizeSettings(parsed.settings);
 
   return {
-    version: 1,
+    version: CURRENT_VERSION,
     habits,
     logs,
     settings,

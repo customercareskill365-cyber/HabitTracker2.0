@@ -17,8 +17,8 @@ const RING_RADIUS = 50;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS; // 314.16
 
 /**
- * Right-hand summary rail (Tablet 5 cols / Desktop 4 cols): animated SVG completion ring,
- * live Top Habit Streak card, and Desktop-only Remaining Focus insight card.
+ * Right-hand summary rail matching Stitch Tablet (2 cards, w-32 ring, "DONE")
+ * and Stitch Desktop (3 cards, w-36 ring, "COMPLETE" + Focus card).
  */
 export function ProgressSummaryRail({
   habits,
@@ -44,11 +44,11 @@ export function ProgressSummaryRail({
   const remainingNames = remaining.slice(0, 2).map((h) => h.name);
   const moreCount = remaining.length - remainingNames.length;
 
-  const card = 'rounded-card bg-surface-container border border-outline-variant';
+  const card = 'rounded-md bg-surface-container border border-outline-variant';
 
   return (
-    <aside aria-label="Daily progress summary" className="flex flex-col gap-gutter-md">
-      {/* Completion Ring */}
+    <aside aria-label="Daily Progress Summary" className="flex flex-col gap-gutter-md">
+      {/* Completion Ring Card */}
       <article className={`${card} p-gutter-lg flex flex-col items-center gap-gutter-md`}>
         <header className="w-full flex items-center justify-between gap-gutter-sm">
           <h2 className="font-title text-title-md lg:text-title-lg text-on-surface">
@@ -99,20 +99,33 @@ export function ProgressSummaryRail({
             >
               {pct}%
             </span>
-            <span className="font-label text-label-sm text-on-surface-variant">COMPLETE</span>
+            <span className="lg:hidden font-label text-label-sm text-on-surface-variant">DONE</span>
+            <span className="hidden lg:inline font-label text-label-sm text-on-surface-variant">
+              COMPLETE
+            </span>
           </div>
         </div>
 
-        <p className="font-body text-body-md text-on-surface-variant text-center">
+        {/* Tablet footer text */}
+        <p className="lg:hidden font-body text-body-md text-on-surface-variant text-center">
+          {total === 0
+            ? 'Add a habit to start tracking.'
+            : remaining.length === 0
+              ? 'All habits complete today.'
+              : `${remaining.length} ${remaining.length === 1 ? 'habit' : 'habits'} left before midnight reset.`}
+        </p>
+
+        {/* Desktop footer text */}
+        <p className="hidden lg:block font-body text-body-md text-on-surface-variant text-center">
           {total === 0
             ? 'Add a habit to start tracking your day.'
             : remaining.length === 0
-              ? `All ${total} habits checked in. Perfect day.`
+              ? `All ${total} habits checked in. Perfect neon-blue day.`
               : `Complete all ${total} habits to earn a perfect neon-blue day.`}
         </p>
       </article>
 
-      {/* Top Habit Streak */}
+      {/* Longest Active Streak Card */}
       <article
         data-testid="top-habit-streak-card"
         className={`${card} p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-xs lg:gap-gutter-sm`}
@@ -125,12 +138,12 @@ export function ProgressSummaryRail({
         </header>
         <p className="font-body text-body-md text-on-surface-variant">
           {top
-            ? `${top.habit.name} is your longest active chain${top.stats.currentStreak >= 7 ? ` — ${Math.floor(top.stats.currentStreak / 7)} ${Math.floor(top.stats.currentStreak / 7) === 1 ? 'week' : 'weeks'} unbroken` : ''}.`
+            ? `${top.habit.name} is your longest active chain${top.stats.currentStreak >= 7 ? `—${Math.floor(top.stats.currentStreak / 7)} ${Math.floor(top.stats.currentStreak / 7) === 1 ? 'week' : 'weeks'} unbroken.` : '.'}`
             : 'Check in on consecutive days to build your first streak.'}
         </p>
       </article>
 
-      {/* Remaining Focus (Desktop only) */}
+      {/* Quick Insight Card (Desktop only, matching Stitch Desktop) */}
       <article
         data-testid="remaining-focus-card"
         className={`${card} hidden lg:flex p-gutter-lg flex-col gap-gutter-sm`}

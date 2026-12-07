@@ -12,7 +12,11 @@
           if (raw) {
             var parsed = JSON.parse(raw);
             var saved =
-              parsed && typeof parsed === 'object' && parsed.settings && typeof parsed.settings === 'object'
+              parsed &&
+              typeof parsed === 'object' &&
+              parsed.version === 2 &&
+              parsed.settings &&
+              typeof parsed.settings === 'object'
                 ? parsed.settings.theme
                 : null;
             if (saved === 'light' || saved === 'dark' || saved === 'system') {

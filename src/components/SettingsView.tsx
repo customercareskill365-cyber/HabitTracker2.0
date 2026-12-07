@@ -83,7 +83,6 @@ export function SettingsView({
     reader.onload = () => {
       const raw = String(reader.result ?? '');
       try {
-        // Validate upfront so corrupt files immediately show an error instead of an overwrite prompt
         parseGogigiImport(raw);
       } catch (err) {
         const msg =
@@ -111,7 +110,7 @@ export function SettingsView({
     { id: 'system', label: 'System', icon: <Monitor className="w-4 h-4" aria-hidden="true" /> },
   ];
 
-  const card = 'rounded-card bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg';
+  const card = 'rounded-md bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg';
 
   return (
     <div data-testid="settings-view" className="flex flex-col gap-gutter-md md:gap-gutter-lg">
@@ -119,7 +118,7 @@ export function SettingsView({
       <section className={card}>
         <div className="flex items-start justify-between gap-gutter-md">
           <div className="flex items-start gap-gutter-sm">
-            <div className="w-10 h-10 rounded-control bg-surface-container-high border border-primary-container text-primary flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded bg-surface-container-high border border-primary-container text-primary flex items-center justify-center shrink-0">
               <Smartphone className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
@@ -139,7 +138,7 @@ export function SettingsView({
               type="button"
               data-testid="pwa-install-btn"
               onClick={onInstallPwa}
-              className="shrink-0 px-gutter-md py-gutter-xs rounded-control bg-primary-container text-on-primary-container border border-primary hover:bg-primary hover:text-on-primary font-label text-label-md transition-colors duration-state-change cursor-pointer"
+              className="shrink-0 px-gutter-md py-gutter-xs rounded bg-primary-container text-on-primary-container border border-primary hover:bg-primary hover:text-on-primary font-label text-label-md transition-colors duration-state-change cursor-pointer"
             >
               Install
             </button>
@@ -147,9 +146,25 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Appearance & Week Start */}
+      {/* Profile, Appearance & Week Start */}
       <section className={`${card} flex flex-col gap-gutter-md`}>
-        <div className="flex flex-col gap-gutter-sm">
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="profile-name-input" className="font-title text-title-md text-on-surface">
+            Display Name
+          </label>
+          <input
+            id="profile-name-input"
+            data-testid="profile-name-input"
+            type="text"
+            maxLength={40}
+            value={settings.profileName ?? ''}
+            placeholder="Gogigi"
+            onChange={(e) => onUpdateSettings({ profileName: e.target.value })}
+            className="w-full rounded bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-body text-body-md text-on-surface placeholder:text-outline focus:border-primary focus-visible:ring-2 focus-visible:ring-primary focus:outline-none"
+          />
+        </div>
+
+        <div className="pt-gutter-md border-t border-outline-variant flex flex-col gap-gutter-sm">
           <h2 className="font-title text-title-md text-on-surface">Appearance</h2>
           <div className="grid grid-cols-3 gap-gutter-sm">
             {themes.map((t) => {
@@ -161,7 +176,7 @@ export function SettingsView({
                   data-testid={`theme-option-${t.id}`}
                   aria-pressed={active}
                   onClick={() => onUpdateSettings({ theme: t.id })}
-                  className={`py-gutter-sm px-gutter-md rounded-control border font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
+                  className={`py-gutter-sm px-gutter-md rounded border font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
                     active
                       ? 'bg-primary-container text-on-primary-container border-primary'
                       : 'bg-surface-container-high text-on-surface-variant border-outline-variant hover:border-primary hover:text-primary'
@@ -182,7 +197,7 @@ export function SettingsView({
               Used for weekly targets and calendar
             </p>
           </div>
-          <div className="flex rounded-control bg-surface-container-lowest border border-outline-variant p-1 gap-1">
+          <div className="flex rounded bg-surface-container-lowest border border-outline-variant p-1 gap-1">
             <button
               type="button"
               data-testid="week-start-mon"
@@ -217,7 +232,7 @@ export function SettingsView({
       <section className={`${card} flex flex-col gap-gutter-sm`}>
         <div className="flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-sm">
-            <div className="w-9 h-9 rounded-control bg-surface-container-high border border-neon-cobalt text-secondary flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded bg-surface-container-high border border-neon-cobalt text-secondary flex items-center justify-center shrink-0">
               <Bell className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
@@ -260,7 +275,7 @@ export function SettingsView({
               type="time"
               value={settings.reminderTime}
               onChange={(e) => onUpdateSettings({ reminderTime: e.target.value })}
-              className="px-gutter-md py-gutter-xs rounded-control bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+              className="px-gutter-md py-gutter-xs rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
             />
           </div>
         )}
@@ -269,7 +284,7 @@ export function SettingsView({
           (notificationPermission === 'denied' || notificationPermission === 'unsupported') && (
             <p
               data-testid="reminder-permission-warning"
-              className="rounded-control bg-error-container border border-error px-gutter-sm py-gutter-xs font-body text-body-md text-on-error-container"
+              className="rounded bg-error-container border border-error px-gutter-sm py-gutter-xs font-body text-body-md text-on-error-container"
             >
               {notificationPermission === 'denied'
                 ? 'Browser notifications are blocked for this site. In-app reminder banners will still appear.'
@@ -290,7 +305,7 @@ export function SettingsView({
             type="button"
             data-testid="export-json-btn"
             onClick={onExportJson}
-            className="flex-1 py-gutter-sm px-gutter-md rounded-control bg-surface-container-high border border-outline-variant hover:border-primary hover:text-primary text-on-surface font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change cursor-pointer"
+            className="flex-1 py-gutter-sm px-gutter-md rounded bg-surface-container-high border border-outline-variant hover:border-primary hover:text-primary text-on-surface font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change cursor-pointer"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
             Export JSON
@@ -299,7 +314,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex-1 py-gutter-sm px-gutter-md rounded-control bg-surface-container-high border border-outline-variant hover:border-primary hover:text-primary text-on-surface font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change cursor-pointer"
+            className="flex-1 py-gutter-sm px-gutter-md rounded bg-surface-container-high border border-outline-variant hover:border-primary hover:text-primary text-on-surface font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change cursor-pointer"
           >
             <Upload className="w-4 h-4" aria-hidden="true" />
             Import JSON
@@ -315,7 +330,7 @@ export function SettingsView({
         </div>
 
         {pendingImportJson && (
-          <div className="rounded-control bg-surface-container-high border border-primary-container p-gutter-sm flex flex-col gap-gutter-xs">
+          <div className="rounded bg-surface-container-high border border-primary-container p-gutter-sm flex flex-col gap-gutter-xs">
             <p className="font-body text-body-md text-on-surface">
               Importing will replace your current {habitsCount + archivedCount} habit(s) and logs.
               Continue?
@@ -325,7 +340,7 @@ export function SettingsView({
                 type="button"
                 data-testid="import-cancel-btn"
                 onClick={() => setPendingImportJson(null)}
-                className="flex-1 py-1.5 rounded-control bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-md cursor-pointer"
+                className="flex-1 py-1.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-md cursor-pointer"
               >
                 Cancel
               </button>
@@ -333,7 +348,7 @@ export function SettingsView({
                 type="button"
                 data-testid="import-confirm-btn"
                 onClick={() => applyImport(pendingImportJson)}
-                className="flex-1 py-1.5 rounded-control bg-primary-container border border-primary text-on-primary-container font-label text-label-md cursor-pointer"
+                className="flex-1 py-1.5 rounded bg-primary-container border border-primary text-on-primary-container font-label text-label-md cursor-pointer"
               >
                 Replace &amp; Restore
               </button>
@@ -345,7 +360,7 @@ export function SettingsView({
           <p
             data-testid="import-status-message"
             data-status={importStatus.type}
-            className={`rounded-control border px-gutter-sm py-gutter-xs font-body text-body-md ${
+            className={`rounded border px-gutter-sm py-gutter-xs font-body text-body-md ${
               importStatus.type === 'error'
                 ? 'bg-error-container border-error text-on-error-container'
                 : 'bg-surface-container-high border-secondary text-secondary'
@@ -361,7 +376,7 @@ export function SettingsView({
               type="button"
               data-testid="reset-all-btn"
               onClick={() => setConfirmReset(true)}
-              className="w-full py-gutter-sm rounded-control bg-error-container border border-error text-on-error-container font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change cursor-pointer"
+              className="w-full py-gutter-sm rounded bg-error-container border border-error text-on-error-container font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change cursor-pointer"
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
               Reset All Data
@@ -371,7 +386,7 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="flex-1 py-gutter-sm rounded-control bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-md cursor-pointer"
+                className="flex-1 py-gutter-sm rounded bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-md cursor-pointer"
               >
                 Cancel
               </button>
@@ -382,7 +397,7 @@ export function SettingsView({
                   onResetAll();
                   setConfirmReset(false);
                 }}
-                className="flex-1 py-gutter-sm rounded-control bg-error border border-error text-on-error font-label text-label-md cursor-pointer"
+                className="flex-1 py-gutter-sm rounded bg-error border border-error text-on-error font-label text-label-md cursor-pointer"
               >
                 Confirm Reset
               </button>

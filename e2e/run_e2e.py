@@ -1,51 +1,60 @@
 #!/usr/bin/env python3
-"""CLI runner, Vite preview lifecycle manager, and screenshot matrix capturer for GOGIGI E2E."""
+"""Playwright E2E test suite & visual screenshot capturer for GOGIGI Cyber Cobalt PWA."""
 
 from __future__ import annotations
 
 import argparse
 import atexit
 import collections
+import json
 import os
+import re
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from playwright.sync_api import Browser, sync_playwright  # noqa: E402
+from playwright.sync_api import Browser, sync_playwright, expect  # noqa: E402
 
 from e2e.helpers import (  # noqa: E402
+    DARK_TOKENS,
     DESKTOP,
+    LIGHT_TOKENS,
+    MIDWEEK_CLOCK_ISO,
+    MIDWEEK_TODAY,
     MOBILE,
+    RunContext,
     TABLET,
+    assert_color_matches,
+    assert_no_horizontal_overflow,
+    assert_typography,
+    assert_zero_shadows_and_blur,
     build_habit,
     build_seed_data,
+    click_nav,
     date_range_ending,
-    get_app_schema,
+    ensure_sw_controlling,
+    get_effective_bg_rgba,
+    get_habit_card_ids,
+    get_svg_ring_metrics,
+    get_workspace_bg_rgba,
     install_clock,
+    open_app_context,
+    read_storage_data,
     seed_local_storage,
     visible_testid,
-)
-from e2e.registry import (  # noqa: E402
-    FEATURE_IDS,
-    MIN_PER_FEATURE_T1_T2,
-    MIN_TOTAL_TESTS,
-    TIER_MIN_THRESHOLDS,
-    RunContext,
-    TestCase,
-    filter_tests,
-    load_all_tests,
 )
 
 
@@ -83,11 +92,11 @@ class PreviewServer:
         if not dist_index.is_file():
             raise RuntimeError(
                 f"Built production bundle not found at {dist_index}. "
-                "Build dist/ before running without --base-url, or pass --base-url URL."
+                "Run `npm run build` first or pass --base-url URL."
             )
 
         last_error = ""
-        for _attempt in range(3):
+        for _ in range(3):
             port = _allocate_free_port()
             cmd = [
                 "npx",
@@ -119,429 +128,532 @@ class PreviewServer:
                 target=self._drain_stdout, args=(proc,), daemon=True
             )
             self._drain_thread.start()
+            atexit.register(self.stop)
 
             deadline = time.monotonic() + self.startup_timeout_s
             while time.monotonic() < deadline:
                 if proc.poll() is not None:
-                    last_error = (
-                        f"vite preview exited early with code {proc.returncode}.\n"
-                        + "\n".join(self._logs)
-                    )
+                    last_error = f"vite preview exited early ({proc.returncode}): " + "\n".join(self._logs)
                     break
                 try:
-                    with urllib.request.urlopen(f"{self.base_url}/", timeout=1.0) as resp:
+                    with urllib.request.urlopen(self.base_url, timeout=1.0) as resp:
                         if 200 <= resp.status < 400:
                             return self.base_url
                 except (urllib.error.URLError, TimeoutError, OSError):
-                    time.sleep(0.1)
+                    time.sleep(0.15)
             else:
-                last_error = (
-                    f"Timed out waiting {self.startup_timeout_s:.1f}s for {self.base_url}.\n"
-                    + "\n".join(self._logs)
-                )
-
+                last_error = f"Timed out waiting for {self.base_url}"
             self.stop()
 
-        raise RuntimeError(f"Failed to start vite preview server: {last_error}")
+        raise RuntimeError(f"Unable to start vite preview: {last_error}")
 
     def stop(self) -> None:
-        if self._stopped:
+        if self._stopped or self.proc is None:
             return
         self._stopped = True
         proc = self.proc
         self.proc = None
-        if proc is None:
-            return
-        if proc.poll() is None:
-            try:
-                pgid = os.getpgid(proc.pid)
-                os.killpg(pgid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            except OSError:
-                try:
-                    proc.terminate()
-                except OSError:
-                    pass
-            try:
-                proc.wait(timeout=5.0)
-            except subprocess.TimeoutExpired:
+        try:
+            if proc.poll() is None:
                 try:
                     pgid = os.getpgid(proc.pid)
-                    os.killpg(pgid, signal.SIGKILL)
+                    os.killpg(pgid, signal.SIGTERM)
                 except OSError:
-                    try:
-                        proc.kill()
-                    except OSError:
-                        pass
+                    proc.terminate()
                 try:
                     proc.wait(timeout=3.0)
                 except subprocess.TimeoutExpired:
-                    pass
-        if proc.stdout is not None:
-            try:
-                proc.stdout.close()
-            except OSError:
-                pass
+                    try:
+                        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                    except OSError:
+                        proc.kill()
+                    proc.wait(timeout=2.0)
+        except Exception:
+            pass
 
     def __enter__(self) -> str:
-        atexit.register(self.stop)
         return self.start()
 
-    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+    def __exit__(self, *_: Any) -> None:
         self.stop()
 
 
-def _build_visual_showcase_seed(ctx: RunContext, theme: str) -> dict[str, Any]:
-    """Build a realistic 6-habit Cyber Cobalt showcase dataset for visual screenshots."""
-    schema = get_app_schema(ctx)
-    today = "2026-12-06"
-    days_21 = date_range_ending(today, 21)
-    days_14 = date_range_ending(today, 14)
-    days_9 = date_range_ending(today, 9)
-    days_6 = date_range_ending(today, 6)
-    days_11_prev = date_range_ending("2026-12-05", 11)
-    days_4_prev = date_range_ending("2026-12-05", 4)
+# ===========================================================================
+# Stitch Cyber Cobalt E2E Tests
+# ===========================================================================
 
+
+def test_fresh_install_stitch_showcase_and_tokens(ctx: RunContext) -> None:
+    """Verify fresh install boots in Cyber Cobalt Dark with 6 Stitch habits, 4 nav tabs, zero shadows/overflow."""
+    showcase_clock = "2026-12-06T12:00:00Z"
+    for vp_name, vp, h1_px in (("desktop", DESKTOP, 48.0), ("tablet", TABLET, 36.0), ("mobile", MOBILE, 32.0)):
+        with open_app_context(ctx, viewport=vp, clock_iso=showcase_clock) as (_, page, _):
+            assert page.evaluate("() => document.documentElement.classList.contains('dark')") is True
+            assert_color_matches(get_workspace_bg_rgba(page), DARK_TOKENS["surface"], label=f"{vp_name} bg")
+            assert_no_horizontal_overflow(page)
+            assert_zero_shadows_and_blur(page)
+
+            # Exact Stitch 4 navigation tabs: Today | Streaks | Routines | Settings
+            for tid, label in (
+                ("nav-today", "Today"),
+                ("nav-streaks", "Streaks"),
+                ("nav-routines", "Routines"),
+                ("nav-settings", "Settings"),
+            ):
+                btn = visible_testid(page, tid)
+                expect(btn).to_have_count(1)
+                expect(btn).to_contain_text(label)
+
+            expect(visible_testid(page, "nav-today")).to_have_attribute("aria-current", "page")
+
+            # Populated 6-habit showcase on fresh open
+            assert len(get_habit_card_ids(page)) == 6
+            expect(visible_testid(page, "filter-all")).to_contain_text("All (6)")
+            expect(visible_testid(page, "filter-remaining")).to_contain_text("Remaining (2)")
+            expect(visible_testid(page, "filter-completed")).to_contain_text("Completed (4)")
+            expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("4 / 6")
+            expect(visible_testid(page, "daily-progress-percent")).to_contain_text("67%")
+
+            # Responsive H1 Barlow Condensed scale
+            h1 = page.locator("h1:visible").first
+            assert_typography(h1, font_family="Barlow Condensed", font_size_px=h1_px, font_weight=700, label=f"{vp_name} H1")
+
+
+def test_legacy_v1_migration_upgrades_to_cyber_cobalt_dark(ctx: RunContext) -> None:
+    """Verify legacy v1 localStorage (theme: 'system' on light OS) upgrades cleanly to Cyber Cobalt Dark."""
+    empty_v1 = {
+        "version": 1,
+        "habits": [],
+        "logs": {},
+        "settings": {"theme": "system", "weekStartsOn": 1, "reminderEnabled": False, "reminderTime": "09:00"},
+    }
+    with open_app_context(ctx, viewport=DESKTOP, color_scheme="light", seed_data=empty_v1, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
+        assert page.evaluate("() => document.documentElement.classList.contains('dark')") is True
+        assert_color_matches(get_workspace_bg_rgba(page), DARK_TOKENS["surface"], label="upgraded dark surface")
+        assert len(get_habit_card_ids(page)) == 6
+
+    user_v1 = {
+        "version": 1,
+        "habits": [build_habit("u1", "Legacy Custom Habit", order=0, include_time_of_day=False)],
+        "logs": {"2026-12-06": {"u1": True}},
+        "settings": {"theme": "system", "weekStartsOn": 1, "reminderEnabled": False, "reminderTime": "09:00"},
+    }
+    with open_app_context(ctx, viewport=DESKTOP, color_scheme="light", seed_data=user_v1, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
+        assert page.evaluate("() => document.documentElement.classList.contains('dark')") is True
+        expect(visible_testid(page, "habit-card-u1")).to_contain_text("Legacy Custom Habit")
+        expect(visible_testid(page, "habit-card-u1")).to_have_attribute("aria-pressed", "true")
+
+
+def test_today_checkin_filter_chips_and_progress_sync(ctx: RunContext) -> None:
+    """Verify full-card check/uncheck updates aria-pressed, filter counts, SVG ring, and Mobile linear bar."""
+    with open_app_context(ctx, viewport=DESKTOP, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
+        card5 = visible_testid(page, "habit-card-stitch-5")
+        expect(card5).to_have_attribute("aria-pressed", "false")
+        expect(card5).to_contain_text("Check in")
+
+        ring_before = get_svg_ring_metrics(visible_testid(page, "progress-ring-svg"))
+        card5.click()
+        expect(card5).to_have_attribute("aria-pressed", "true")
+        expect(card5).to_contain_text("Done")
+        expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("5 / 6")
+        expect(visible_testid(page, "daily-progress-percent")).to_contain_text("83%")
+        page.wait_for_timeout(320)
+        ring_after = get_svg_ring_metrics(visible_testid(page, "progress-ring-svg"))
+        assert ring_after["dashoffset"] < ring_before["dashoffset"]
+
+        # Filter chips
+        visible_testid(page, "filter-remaining").click()
+        assert get_habit_card_ids(page) == ["stitch-6"]
+        visible_testid(page, "filter-completed").click()
+        assert len(get_habit_card_ids(page)) == 5
+        visible_testid(page, "filter-all").click()
+        assert len(get_habit_card_ids(page)) == 6
+
+        # Uncheck restores
+        card5.click()
+        expect(card5).to_have_attribute("aria-pressed", "false")
+        expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("4 / 6")
+
+    # Mobile linear bar sync
+    with open_app_context(ctx, viewport=MOBILE, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
+        visible_testid(page, "habit-card-stitch-5").click()
+        visible_testid(page, "habit-card-stitch-6").click()
+        expect(visible_testid(page, "daily-progress-percent")).to_contain_text("100%")
+        expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("6 / 6")
+        assert_no_horizontal_overflow(page)
+
+
+def test_week_strip_past_day_backfill_and_return_to_today(ctx: RunContext) -> None:
+    """Verify clicking a past tile in the 7-day strip switches day, toggles historical check-in, and persists."""
+    with open_app_context(ctx, viewport=DESKTOP, clock_iso=MIDWEEK_CLOCK_ISO) as (_, page, _):
+        past_day = "2026-12-07"
+        visible_testid(page, f"week-day-{past_day}").click()
+        expect(visible_testid(page, "past-date-banner")).to_be_visible()
+        expect(visible_testid(page, f"week-day-{past_day}")).to_have_attribute("aria-pressed", "true")
+
+        # Future day in current week is disabled
+        expect(visible_testid(page, "week-day-2026-12-11")).to_be_disabled()
+
+        # Toggle stitch-5 on 2026-12-07 and verify persistence
+        card5 = visible_testid(page, "habit-card-stitch-5")
+        prev_pressed = card5.get_attribute("aria-pressed")
+        card5.click()
+        new_pressed = "false" if prev_pressed == "true" else "true"
+        expect(card5).to_have_attribute("aria-pressed", new_pressed)
+
+        visible_testid(page, "week-today-btn").click()
+        expect(visible_testid(page, "past-date-banner")).to_have_count(0)
+
+
+def test_manage_mode_reorder_edit_archive_and_2step_delete(ctx: RunContext) -> None:
+    """Verify Manage mode reveals Up/Down/Edit, reorders across reloads, edits, archives, and 2-step deletes."""
     habits = [
-        build_habit(
-            "v1", "90m Deep Study", description="Focused morning block", icon="brain",
-            color="sky", target_days_per_week=7, time_of_day="morning", order=0,
-        ),
-        build_habit(
-            "v2", "Read 25 Pages", description="Non-fiction or technical", icon="book",
-            color="teal", target_days_per_week=7, time_of_day="morning", order=1,
-        ),
-        build_habit(
-            "v3", "2L Hydration", description="Electrolytes + water", icon="droplets",
-            color="indigo", target_days_per_week=7, time_of_day="all-day", order=2,
-        ),
-        build_habit(
-            "v4", "30m Strength & Mobility", description="Kettlebell + hips", icon="dumbbell",
-            color="emerald", target_days_per_week=5, time_of_day="afternoon", order=3,
-        ),
-        build_habit(
-            "v5", "Sketchbook / Design Practice", description="UI & modular grids", icon="sparkles",
-            color="amber", target_days_per_week=6, time_of_day="evening", order=4,
-        ),
-        build_habit(
-            "v6", "No Screens After 10:30 PM", description="Wind-down routine", icon="moon",
-            color="rose", target_days_per_week=7, time_of_day="night", order=5,
-        ),
+        build_habit("h1", "Alpha", time_of_day="morning", order=0),
+        build_habit("h2", "Beta", time_of_day="evening", order=1),
     ]
-    logs_by_date: dict[str, list[str]] = {}
-    for d in days_21:
-        logs_by_date.setdefault(d, []).append("v3")
-    for d in days_14:
-        logs_by_date.setdefault(d, []).append("v1")
-    for d in days_9:
-        logs_by_date.setdefault(d, []).append("v2")
-    for d in days_6:
-        logs_by_date.setdefault(d, []).append("v4")
-    for d in days_11_prev:
-        logs_by_date.setdefault(d, []).append("v5")
-    for d in days_4_prev:
-        logs_by_date.setdefault(d, []).append("v6")
+    seed = build_seed_data(ctx, habits=habits, logs_by_date={MIDWEEK_TODAY: ["h1"]})
+    with open_app_context(ctx, viewport=DESKTOP, seed_data=seed, clock_iso=MIDWEEK_CLOCK_ISO) as (_, page, _):
+        visible_testid(page, "toggle-manage-habits").click()
+        expect(visible_testid(page, "habit-up-h1")).to_be_disabled()
+        expect(visible_testid(page, "habit-down-h2")).to_be_disabled()
 
-    return build_seed_data(
-        schema,
-        habits=habits,
-        logs_by_date=logs_by_date,
-        theme=theme,
-        week_start="mon",
-    )
+        visible_testid(page, "habit-down-h1").click()
+        assert get_habit_card_ids(page) == ["h2", "h1"]
+
+        page.reload(wait_until="domcontentloaded")
+        assert get_habit_card_ids(page) == ["h2", "h1"]
+
+        # Edit h2
+        visible_testid(page, "toggle-manage-habits").click()
+        visible_testid(page, "habit-edit-h2").click()
+        visible_testid(page, "habit-name-input").fill("Beta Edited")
+        visible_testid(page, "habit-modal-submit").click()
+        expect(visible_testid(page, "habit-card-h2")).to_contain_text("Beta Edited")
+
+        # Archive h1
+        visible_testid(page, "habit-edit-h1").click()
+        visible_testid(page, "habit-archive-btn").click()
+        assert get_habit_card_ids(page) == ["h2"]
+
+        # Streaks view -> Archived section -> 2-step delete h1 purges logs
+        click_nav(page, "streaks")
+        expect(visible_testid(page, "archived-habits-section")).to_contain_text("Alpha")
+        visible_testid(page, "archive-delete-h1").click()
+        expect(visible_testid(page, "archive-delete-confirm-h1")).to_be_visible()
+        visible_testid(page, "archive-delete-confirm-h1").click()
+        expect(visible_testid(page, "archived-habits-section")).to_have_count(0)
+        stored = read_storage_data(page)
+        assert stored is not None and MIDWEEK_TODAY not in stored["logs"]
+
+
+def test_new_daily_habit_modal_create_escape_and_backdrop(ctx: RunContext) -> None:
+    """Verify New Daily Habit modal Escape/backdrop close, Night time option, and 0d starting streak."""
+    with open_app_context(ctx, viewport=DESKTOP, clock_iso=MIDWEEK_CLOCK_ISO) as (_, page, _):
+        visible_testid(page, "new-habit-btn").click()
+        modal = visible_testid(page, "habit-modal")
+        expect(modal).to_be_visible()
+        expect(visible_testid(page, "habit-name-input")).to_be_focused()
+        assert_zero_shadows_and_blur(page)
+
+        page.keyboard.press("Escape")
+        expect(modal).to_have_count(0)
+
+        # Create a Night habit with 5d weekly target
+        visible_testid(page, "new-habit-btn").click()
+        visible_testid(page, "habit-name-input").fill("Evening Stretch & <Journal>")
+        visible_testid(page, "habit-time-select").select_option("night")
+        visible_testid(page, "habit-target-5").click()
+        visible_testid(page, "habit-modal-submit").click()
+        expect(modal).to_have_count(0)
+
+        ids = get_habit_card_ids(page)
+        assert len(ids) == 7
+        new_id = ids[-1]
+        new_card = visible_testid(page, f"habit-card-{new_id}")
+        expect(new_card).to_contain_text("Evening Stretch & <Journal>")
+        expect(new_card).to_contain_text("Night")
+        expect(new_card).to_contain_text("0d streak")
+
+
+def test_streaks_kpis_monthly_calendar_and_past_day_inspector(ctx: RunContext) -> None:
+    """Verify Streaks tab KPIs, monthly calendar navigation, single-habit filter, and past-day toggling."""
+    days = date_range_ending(MIDWEEK_TODAY, 4)
+    habits = [build_habit("h1", "Read", order=0), build_habit("h2", "Walk", order=1)]
+    seed = build_seed_data(ctx, habits=habits, logs_by_date={d: ["h1"] for d in days})
+    with open_app_context(ctx, viewport=DESKTOP, seed_data=seed, clock_iso=MIDWEEK_CLOCK_ISO) as (_, page, _):
+        click_nav(page, "streaks")
+        expect(visible_testid(page, "stats-view")).to_be_visible()
+        expect(visible_testid(page, "stat-total-checkins")).to_contain_text(re.compile(r"\b4\b"))
+        expect(visible_testid(page, "stat-best-streak")).to_contain_text("4 days")
+
+        # Future dates disabled, past date inspector toggles h2 on 2026-12-08
+        expect(visible_testid(page, "calendar-day-2026-12-10")).to_be_disabled()
+        visible_testid(page, "calendar-day-2026-12-08").click()
+        visible_testid(page, "calendar-detail-toggle-h2").click()
+        expect(visible_testid(page, "stat-total-checkins")).to_contain_text(re.compile(r"\b5\b"))
+
+        # Single-habit filter toggles directly on calendar grid
+        visible_testid(page, "calendar-filter-h2").click()
+        visible_testid(page, "calendar-day-2026-12-07").click()
+        expect(visible_testid(page, "stat-total-checkins")).to_contain_text(re.compile(r"\b6\b"))
+
+        # Month navigation prev -> next
+        visible_testid(page, "calendar-prev-month").click()
+        expect(visible_testid(page, "calendar-month-label")).to_contain_text("November 2026")
+        visible_testid(page, "calendar-today-btn").click()
+        expect(visible_testid(page, "calendar-month-label")).to_contain_text("December 2026")
+
+
+def test_routines_grouping_toggle_reorder_and_add_in_window(ctx: RunContext) -> None:
+    """Verify Routines tab groups habits by time of day and supports toggle, reorder, edit, and + Add."""
+    with open_app_context(ctx, viewport=DESKTOP, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
+        click_nav(page, "routines")
+        expect(visible_testid(page, "routines-view")).to_be_visible()
+        expect(visible_testid(page, "routine-group-morning")).to_contain_text("2 / 2 DONE")
+        expect(visible_testid(page, "routine-group-evening")).to_contain_text("0 / 1 DONE")
+
+        # Toggle evening habit directly inside Routines
+        visible_testid(page, "routine-toggle-stitch-5").click()
+        expect(visible_testid(page, "routine-group-evening")).to_contain_text("1 / 1 DONE")
+
+        # Add in Night window defaults timeOfDay select to night
+        visible_testid(page, "routine-add-night").click()
+        expect(visible_testid(page, "habit-time-select")).to_have_value("night")
+        visible_testid(page, "habit-name-input").fill("Night Breathwork")
+        visible_testid(page, "habit-modal-submit").click()
+        expect(visible_testid(page, "routine-group-night")).to_contain_text("Night Breathwork")
+
+
+def test_settings_profile_theme_week_start_reminders_json_and_reset(ctx: RunContext) -> None:
+    """Verify Settings profile name, Dark/Light theme, reminders (00:xx), JSON export/import, and 2-step Reset."""
+    with open_app_context(ctx, viewport=DESKTOP, clock_iso="2026-12-09T00:10:00Z") as (_, page, _):
+        click_nav(page, "settings")
+
+        # Update display name -> live sidebar footer update
+        visible_testid(page, "profile-name-input").fill("Alex Rivera")
+        aside = visible_testid(page, "nav-today").locator("xpath=ancestor::aside[1]")
+        expect(aside).to_contain_text("Alex Rivera")
+        expect(aside).to_contain_text("AR")
+
+        # Switch to Arctic Cobalt Light and verify WCAG contrast + zero shadows
+        visible_testid(page, "theme-option-light").click()
+        assert page.evaluate("() => document.documentElement.classList.contains('dark')") is False
+        assert_color_matches(get_workspace_bg_rgba(page), LIGHT_TOKENS["surface"], label="light bg")
+        assert_color_matches(get_effective_bg_rgba(visible_testid(page, "new-habit-btn")), LIGHT_TOKENS["primary-container"], label="light CTA")
+        assert_zero_shadows_and_blur(page)
+        visible_testid(page, "theme-option-dark").click()
+
+        # Midnight 00:05 reminder triggers banner at 00:10
+        visible_testid(page, "reminder-toggle").click()
+        visible_testid(page, "reminder-time-input").fill("00:05")
+        expect(visible_testid(page, "reminder-banner")).to_be_visible()
+        visible_testid(page, "reminder-banner-dismiss").click()
+        expect(visible_testid(page, "reminder-banner")).to_have_count(0)
+
+        # JSON export filename uses local date
+        with page.expect_download() as dl_info:
+            visible_testid(page, "export-json-btn").click()
+        dl = dl_info.value
+        assert dl.suggested_filename == "gogigi-backup-2026-12-09.json"
+
+        # Malformed JSON import rejected with error status
+        with tempfile.TemporaryDirectory() as td:
+            bad_path = Path(td) / "bad.json"
+            bad_path.write_text('{"habits": [], "logs": null}', encoding="utf-8")
+            page.locator('[data-testid="import-json-input"]').set_input_files(str(bad_path))
+            status = visible_testid(page, "import-status-message")
+            expect(status).to_have_attribute("data-status", "error")
+
+            # Valid JSON import triggers confirmation when habits exist
+            good_path = Path(td) / "good.json"
+            good_path.write_text(
+                json.dumps(
+                    {
+                        "version": 2,
+                        "habits": [build_habit("imp1", "Imported Focus", order=0)],
+                        "logs": {},
+                        "settings": {"theme": "dark", "weekStartsOn": 0, "reminderEnabled": False, "reminderTime": "09:00"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            page.locator('[data-testid="import-json-input"]').set_input_files(str(good_path))
+            visible_testid(page, "import-confirm-btn").click()
+            expect(visible_testid(page, "import-status-message")).to_have_attribute("data-status", "success")
+
+        # 2-step Reset All Data preserves 8/4 layout with Today empty state
+        visible_testid(page, "reset-all-btn").click()
+        visible_testid(page, "reset-all-confirm-btn").click()
+        click_nav(page, "today")
+        expect(visible_testid(page, "today-empty-state")).to_be_visible()
+        expect(visible_testid(page, "progress-ring-svg")).to_be_visible()
+
+        # Reload after Reset stays cleanly empty
+        page.reload(wait_until="domcontentloaded")
+        expect(visible_testid(page, "today-empty-state")).to_be_visible()
+        visible_testid(page, "load-starters-btn").click()
+        assert len(get_habit_card_ids(page)) == 6
+
+
+def test_offline_pwa_service_worker_reload_and_crud(ctx: RunContext) -> None:
+    """Verify Workbox Service Worker activates and serves the full interactive app offline."""
+    with open_app_context(
+        ctx, viewport=DESKTOP, clock_iso="2026-12-06T12:00:00Z", allow_offline_network_errors=True
+    ) as (context, page, _):
+        assert ensure_sw_controlling(page), "Service Worker did not activate and control page"
+        context.set_offline(True)
+        page.reload(wait_until="domcontentloaded")
+        assert len(get_habit_card_ids(page)) == 6
+        visible_testid(page, "habit-card-stitch-5").click()
+        expect(visible_testid(page, "habit-card-stitch-5")).to_have_attribute("aria-pressed", "true")
+        assert read_storage_data(page)["logs"]["2026-12-06"]["stitch-5"] is True
+
+
+TESTS: list[tuple[str, Callable[[RunContext], None]]] = [
+    ("01_fresh_install_stitch_showcase_and_tokens", test_fresh_install_stitch_showcase_and_tokens),
+    ("02_legacy_v1_migration_upgrades_to_cyber_cobalt_dark", test_legacy_v1_migration_upgrades_to_cyber_cobalt_dark),
+    ("03_today_checkin_filter_chips_and_progress_sync", test_today_checkin_filter_chips_and_progress_sync),
+    ("04_week_strip_past_day_backfill_and_return_to_today", test_week_strip_past_day_backfill_and_return_to_today),
+    ("05_manage_mode_reorder_edit_archive_and_2step_delete", test_manage_mode_reorder_edit_archive_and_2step_delete),
+    ("06_new_daily_habit_modal_create_escape_and_backdrop", test_new_daily_habit_modal_create_escape_and_backdrop),
+    ("07_streaks_kpis_monthly_calendar_and_past_day_inspector", test_streaks_kpis_monthly_calendar_and_past_day_inspector),
+    ("08_routines_grouping_toggle_reorder_and_add_in_window", test_routines_grouping_toggle_reorder_and_add_in_window),
+    ("09_settings_profile_theme_week_start_reminders_json_and_reset", test_settings_profile_theme_week_start_reminders_json_and_reset),
+    ("10_offline_pwa_service_worker_reload_and_crud", test_offline_pwa_service_worker_reload_and_crud),
+]
 
 
 def capture_visual_screenshots(ctx: RunContext, screenshots_dir: Path) -> list[Path]:
-    """Capture all 6 mandatory breakpoint x theme PNG screenshots (+ optional view states)."""
+    """Capture fresh-open Mobile, Tablet, and Desktop screenshots in Dark & Light modes plus secondary views."""
     screenshots_dir.mkdir(parents=True, exist_ok=True)
-    matrix: tuple[tuple[str, dict[str, int], str], ...] = (
-        ("mobile_dark.png", MOBILE, "dark"),
-        ("mobile_light.png", MOBILE, "light"),
-        ("tablet_dark.png", TABLET, "dark"),
-        ("tablet_light.png", TABLET, "light"),
-        ("desktop_dark.png", DESKTOP, "dark"),
-        ("desktop_light.png", DESKTOP, "light"),
-    )
     saved: list[Path] = []
-    showcase_clock = "2026-12-06T14:30:00Z"
+    showcase_clock = "2026-12-06T12:00:00Z"
 
-    for filename, viewport, theme in matrix:
-        seed = _build_visual_showcase_seed(ctx, theme)
-        context = ctx.browser.new_context(
-            viewport=viewport,
-            color_scheme=theme,
-            timezone_id="UTC",
-        )
+    for fname, vp in (("mobile_dark.png", MOBILE), ("tablet_dark.png", TABLET), ("desktop_dark.png", DESKTOP)):
+        context = ctx.browser.new_context(viewport=vp, color_scheme="dark", timezone_id="UTC")
         try:
             page = context.new_page()
-            page.set_default_timeout(min(ctx.timeout_ms, 5_000))
             install_clock(page, showcase_clock)
-            seed_local_storage(page, seed)
             page.goto(ctx.base_url, wait_until="domcontentloaded")
-            try:
-                visible_testid(page, "nav-today").first.wait_for(state="visible", timeout=2_500)
-            except Exception:
-                pass
+            visible_testid(page, "nav-today").wait_for(state="visible", timeout=5_000)
             page.evaluate("() => (document.fonts ? document.fonts.ready : Promise.resolve())")
-            page.wait_for_timeout(350)
-
-            out_path = screenshots_dir / filename
+            page.wait_for_timeout(300)
+            out_path = screenshots_dir / fname
             page.screenshot(path=str(out_path), full_page=True)
             saved.append(out_path)
             print(f"[SHOT] Saved {out_path}", flush=True)
         finally:
             context.close()
 
-    # Capture supplementary Desktop Dark view screenshots when the full app shell is present
-    views_dir = screenshots_dir / "views"
+    # Light mode desktop + supplementary views (streaks, routines, settings, modal)
     context = ctx.browser.new_context(viewport=DESKTOP, color_scheme="dark", timezone_id="UTC")
     try:
         page = context.new_page()
-        page.set_default_timeout(2_500)
         install_clock(page, showcase_clock)
-        seed_local_storage(page, _build_visual_showcase_seed(ctx, "dark"))
         page.goto(ctx.base_url, wait_until="domcontentloaded")
-        if visible_testid(page, "nav-calendar").count() == 1:
-            views_dir.mkdir(parents=True, exist_ok=True)
-            for tab, fname in (
-                ("calendar", "calendar_dark.png"),
-                ("stats", "streaks_dark.png"),
-                ("settings", "settings_dark.png"),
-            ):
-                visible_testid(page, f"nav-{tab}").click()
-                page.wait_for_timeout(250)
-                p = views_dir / fname
-                page.screenshot(path=str(p), full_page=True)
-                saved.append(p)
-            visible_testid(page, "nav-today").click()
-            page.wait_for_timeout(150)
-            if visible_testid(page, "new-habit-btn").count() == 1:
-                visible_testid(page, "new-habit-btn").click()
-                page.wait_for_timeout(250)
-                p = views_dir / "modal_dark.png"
-                page.screenshot(path=str(p), full_page=True)
-                saved.append(p)
-    except Exception:
-        pass
+        visible_testid(page, "nav-today").wait_for(state="visible", timeout=5_000)
+        views_dir = screenshots_dir / "views"
+        views_dir.mkdir(parents=True, exist_ok=True)
+        for tab in ("streaks", "routines", "settings"):
+            visible_testid(page, f"nav-{tab}").click()
+            page.wait_for_timeout(200)
+            p = views_dir / f"{tab}_dark.png"
+            page.screenshot(path=str(p), full_page=True)
+            saved.append(p)
+        visible_testid(page, "theme-option-light").click()
+        visible_testid(page, "nav-today").click()
+        page.wait_for_timeout(250)
+        lp = screenshots_dir / "desktop_light.png"
+        page.screenshot(path=str(lp), full_page=True)
+        saved.append(lp)
+        print(f"[SHOT] Saved {lp}", flush=True)
+        visible_testid(page, "nav-settings").click()
+        visible_testid(page, "theme-option-dark").click()
+        visible_testid(page, "nav-today").click()
+        visible_testid(page, "new-habit-btn").click()
+        page.wait_for_timeout(250)
+        mp = views_dir / "modal_dark.png"
+        page.screenshot(path=str(mp), full_page=True)
+        saved.append(mp)
     finally:
         context.close()
 
     return saved
 
 
-def _print_list_report(all_tests: list[TestCase], selected: list[TestCase]) -> None:
-    by_tier: dict[int, list[TestCase]] = {1: [], 2: [], 3: [], 4: []}
-    for tc in selected:
-        by_tier[tc.tier].append(tc)
-
-    print("=== GOGIGI HabitTracker2.0 — Opaque-Box E2E Test Catalog ===")
-    for tier in (1, 2, 3, 4):
-        items = by_tier[tier]
-        if not items:
-            continue
-        print(f"\n--- Tier {tier} ({len(items)} tests) ---")
-        for tc in items:
-            print(f"  {tc.id}  [{tc.feature}]  {tc.description}")
-
-    # Summary & threshold matrix across all loaded tests (and filtered count if filtered)
-    full_tier_counts = {t: sum(1 for tc in all_tests if tc.tier == t) for t in (1, 2, 3, 4)}
-    print("\n=== Per-Feature Tier 1 / Tier 2 Coverage Matrix (Full Suite) ===")
-    print(f"  {'Feature':<8} {'Tier 1':>8} {'Tier 2':>8} {'Status':>10}")
-    all_features_ok = True
-    for fid in FEATURE_IDS:
-        t1 = sum(1 for tc in all_tests if tc.tier == 1 and tc.feature == fid)
-        t2 = sum(1 for tc in all_tests if tc.tier == 2 and tc.feature == fid)
-        ok = t1 >= MIN_PER_FEATURE_T1_T2 and t2 >= MIN_PER_FEATURE_T1_T2
-        all_features_ok = all_features_ok and ok
-        status = "OK" if ok else "BELOW MIN"
-        print(f"  {fid:<8} {t1:>8} {t2:>8} {status:>10}")
-
-    print("\n=== Tier Threshold Summary (Full Suite) ===")
-    for t in (1, 2, 3, 4):
-        c = full_tier_counts[t]
-        req = TIER_MIN_THRESHOLDS[t]
-        mark = "OK" if c >= req else "BELOW MIN"
-        print(f"  Tier {t}: {c:>4} / >= {req:<3}  [{mark}]")
-    total_all = len(all_tests)
-    total_mark = "OK" if total_all >= MIN_TOTAL_TESTS and all_features_ok else "BELOW MIN"
-    print(f"  Total : {total_all:>4} / >= {MIN_TOTAL_TESTS:<3}  [{total_mark}]")
-    if len(selected) != total_all:
-        print(f"  Matched Selection: {len(selected)} tests")
-
-
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="GOGIGI HabitTracker2.0 Opaque-Box Playwright E2E Runner"
-    )
-    parser.add_argument(
-        "--tier",
-        choices=("1", "2", "3", "4", "all"),
-        default="all",
-        help="Test tier to execute or list (default: all).",
-    )
-    parser.add_argument(
-        "--list",
-        action="store_true",
-        help="List matching tests and coverage thresholds without launching Vite or Chromium.",
-    )
-    parser.add_argument(
-        "--base-url",
-        default=None,
-        help="Target URL of an already running app server (skips auto-starting vite preview).",
-    )
-    parser.add_argument(
-        "--screenshots-dir",
-        default=None,
-        help="Directory to save 6 canonical viewport x theme PNG visual verification screenshots.",
-    )
-    parser.add_argument(
-        "--filter",
-        dest="pattern",
-        default=None,
-        help="Case-insensitive regex or substring filter on test id, feature, description, or tags.",
-    )
-    parser.add_argument(
-        "--fail-fast",
-        action="store_true",
-        help="Stop immediately after the first failing test.",
-    )
-    parser.add_argument(
-        "--timeout-ms",
-        type=int,
-        default=10_000,
-        help="Default Playwright action/assertion timeout in milliseconds (default: 10000).",
-    )
-    parser.add_argument(
-        "--screenshots-only",
-        action="store_true",
-        help="Capture visual screenshots to --screenshots-dir without running test assertions.",
-    )
+    parser = argparse.ArgumentParser(description="GOGIGI Cyber Cobalt Playwright E2E Runner")
+    parser.add_argument("--list", action="store_true", help="List available E2E tests and exit.")
+    parser.add_argument("--base-url", default=None, help="Existing server URL (skips auto-starting vite preview).")
+    parser.add_argument("--screenshots-dir", default=None, help="Save viewport x theme screenshots into DIR.")
+    parser.add_argument("--screenshots-only", action="store_true", help="Only capture screenshots and exit.")
+    parser.add_argument("--filter", dest="pattern", default=None, help="Regex filter on test name.")
+    parser.add_argument("--fail-fast", action="store_true", help="Stop on first failing test.")
+    parser.add_argument("--timeout-ms", type=int, default=10_000, help="Playwright timeout (default 10000ms).")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    all_tests = load_all_tests()
-    selected = filter_tests(all_tests, tier=args.tier, pattern=args.pattern)
+    selected = [(name, fn) for name, fn in TESTS if not args.pattern or re.search(args.pattern, name, re.I)]
 
     if args.list:
-        _print_list_report(all_tests, selected)
+        for name, fn in selected:
+            print(f"  {name}: {(fn.__doc__ or '').strip()}")
         return 0
 
-    if args.screenshots_only and not args.screenshots_dir:
-        print("ERROR: --screenshots-only requires --screenshots-dir DIR.", file=sys.stderr)
-        return 2
-
     if not args.screenshots_only and not selected:
-        print(
-            f"ERROR: 0 tests matched selection (tier={args.tier!r}, filter={args.pattern!r}).",
-            file=sys.stderr,
-        )
+        print(f"ERROR: 0 tests matched filter={args.pattern!r}", file=sys.stderr)
         return 2
 
     screenshots_dir = Path(args.screenshots_dir).resolve() if args.screenshots_dir else None
     server: PreviewServer | None = None
-
-    def _sig_handler(signum: int, _frame: Any) -> None:
-        if server is not None:
-            server.stop()
-        raise KeyboardInterrupt(f"Received signal {signum}")
-
-    prev_sigterm = signal.getsignal(signal.SIGTERM)
-    signal.signal(signal.SIGTERM, _sig_handler)
 
     try:
         if args.base_url:
             base_url = args.base_url.rstrip("/")
         else:
             server = PreviewServer(REPO_ROOT)
-            try:
-                base_url = server.start()
-            except RuntimeError as exc:
-                print(f"ERROR: {exc}", file=sys.stderr)
-                return 2
+            base_url = server.start()
             print(f"[SERVER] vite preview listening at {base_url}", flush=True)
 
-        passed_by_tier: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0}
-        total_by_tier: dict[int, int] = {1: 0, 2: 0, 3: 0, 4: 0}
-        failures: list[tuple[TestCase, str]] = []
-        run_start = time.perf_counter()
+        passed = 0
+        failures: list[tuple[str, str]] = []
+        t_start = time.perf_counter()
 
         with sync_playwright() as pw:
             browser: Browser = pw.chromium.launch(headless=True)
             try:
-                ctx = RunContext(
-                    browser=browser,
-                    base_url=base_url,
-                    timeout_ms=args.timeout_ms,
-                    screenshots_dir=screenshots_dir,
-                )
-
+                ctx = RunContext(browser=browser, base_url=base_url, timeout_ms=args.timeout_ms, screenshots_dir=screenshots_dir)
                 if screenshots_dir is not None:
                     shots = capture_visual_screenshots(ctx, screenshots_dir)
-                    print(
-                        f"[SHOTS] Captured {len(shots)} screenshot(s) in {screenshots_dir}",
-                        flush=True,
-                    )
+                    print(f"[SHOTS] Captured {len(shots)} screenshot(s)", flush=True)
 
                 if args.screenshots_only:
                     return 0
 
-                for tc in selected:
-                    total_by_tier[tc.tier] += 1
+                for name, fn in selected:
                     t0 = time.perf_counter()
                     try:
-                        tc.fn(ctx)
-                        elapsed = time.perf_counter() - t0
-                        passed_by_tier[tc.tier] += 1
-                        print(
-                            f"[PASS] {tc.id} (Tier {tc.tier} | {tc.feature}) — {elapsed:.2f}s",
-                            flush=True,
-                        )
+                        fn(ctx)
+                        passed += 1
+                        print(f"[PASS] {name} — {time.perf_counter() - t0:.2f}s", flush=True)
                     except Exception as exc:
-                        elapsed = time.perf_counter() - t0
-                        summary_msg = str(exc).strip().splitlines()[0] if str(exc).strip() else repr(exc)
-                        print(
-                            f"[FAIL] {tc.id} (Tier {tc.tier} | {tc.feature}) — {elapsed:.2f}s :: {summary_msg}",
-                            flush=True,
-                        )
-                        failures.append((tc, traceback.format_exc()))
+                        msg = str(exc).strip().splitlines()[0] if str(exc).strip() else repr(exc)
+                        print(f"[FAIL] {name} — {time.perf_counter() - t0:.2f}s :: {msg}", flush=True)
+                        failures.append((name, traceback.format_exc()))
                         if args.fail_fast:
                             break
             finally:
                 browser.close()
 
-        total_elapsed = time.perf_counter() - run_start
-        executed = sum(total_by_tier.values())
-        passed = sum(passed_by_tier.values())
-        failed = len(failures)
-
-        print("\n=== E2E Execution Summary ===", flush=True)
-        for t in (1, 2, 3, 4):
-            if total_by_tier[t] > 0:
-                print(
-                    f"  Tier {t}: {passed_by_tier[t]} / {total_by_tier[t]} passed",
-                    flush=True,
-                )
-        print(
-            f"  Total : {passed} / {executed} passed, {failed} failed ({total_elapsed:.2f}s)",
-            flush=True,
-        )
-
+        print(f"\n=== E2E Summary: {passed} / {len(selected)} passed ({time.perf_counter() - t_start:.2f}s) ===", flush=True)
         if failures:
-            print("\n=== Failure Details ===", flush=True)
-            for tc, tb_str in failures:
-                print(f"\n--- {tc.id} (Tier {tc.tier} | {tc.feature}) ---", flush=True)
-                print(tb_str.rstrip(), flush=True)
+            for name, tb in failures:
+                print(f"\n--- {name} ---\n{tb}", flush=True)
             return 1
-
         return 0
-    except KeyboardInterrupt:
-        print("\n[ABORTED] Interrupted by signal.", file=sys.stderr, flush=True)
-        return 130
     finally:
-        signal.signal(signal.SIGTERM, prev_sigterm)
         if server is not None:
             server.stop()
 

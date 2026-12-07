@@ -4,6 +4,8 @@ import type { GogigiData } from '../../src/types/habit.ts';
 import {
   clearNotifiedKeys,
   createDefaultData,
+  createShowcaseData,
+  CURRENT_VERSION,
   DEFAULT_DATA,
   DEFAULT_SETTINGS,
   getBackupFilename,
@@ -68,13 +70,15 @@ describe('storage utilities & hardened validation', () => {
     }
   });
 
-  it('defaults fresh installs to dark theme and returns isolated clones', () => {
+  it('defaults fresh installs to dark theme with 6 Stitch showcase habits and returns isolated clones', () => {
     assert.equal(DEFAULT_SETTINGS.theme, 'dark');
+    assert.equal(CURRENT_VERSION, 2);
+
     const first = loadGogigiData();
-    assert.equal(first.version, 1);
+    assert.equal(first.version, 2);
     assert.equal(first.settings.theme, 'dark');
-    assert.deepEqual(first.habits, []);
-    assert.deepEqual(first.logs, {});
+    assert.equal(first.habits.length, 6);
+    assert.ok(Object.keys(first.logs).length >= 14);
 
     first.settings.theme = 'light';
     first.habits.push({
@@ -83,17 +87,18 @@ describe('storage utilities & hardened validation', () => {
       icon: 'zap',
       color: 'sky',
       targetDaysPerWeek: 7,
-      order: 0,
+      order: 99,
       archived: false,
       createdAt: '2026-12-06T00:00:00.000Z',
     });
 
     assert.equal(DEFAULT_DATA.habits.length, 0);
     assert.equal(DEFAULT_DATA.settings.theme, 'dark');
-    assert.equal(loadGogigiData().habits.length, 0);
+    assert.equal(loadGogigiData().habits.length, 6);
+    assert.equal(loadGogigiData().settings.theme, 'dark');
   });
 
-  it('preserves legacy v1 records lacking timeOfDay and preserves saved theme', () => {
+  it('migrates legacy v1 records with user habits to v2 dark theme while preserving all habits and logs', () => {
     const legacyPayload = {
       version: 1,
       habits: [
@@ -112,7 +117,7 @@ describe('storage utilities & hardened validation', () => {
         '2026-12-05': { 'legacy-1': true },
       },
       settings: {
-        theme: 'light',
+        theme: 'system',
         weekStartsOn: 0,
         reminderEnabled: true,
         reminderTime: '00:15',
@@ -121,19 +126,46 @@ describe('storage utilities & hardened validation', () => {
     mockStorage.setItem(STORAGE_KEY, JSON.stringify(legacyPayload));
 
     const loaded = loadGogigiData();
+    assert.equal(loaded.version, 2);
     assert.equal(loaded.habits.length, 1);
     assert.equal(loaded.habits[0]?.id, 'legacy-1');
     assert.equal(loaded.habits[0]?.timeOfDay, undefined);
-    assert.equal(loaded.settings.theme, 'light');
+    assert.equal(loaded.settings.theme, 'dark');
     assert.equal(loaded.settings.weekStartsOn, 0);
     assert.equal(loaded.settings.reminderTime, '00:15');
     assert.equal(loaded.logs['2026-12-05']?.['legacy-1'], true);
   });
 
-  it('recovers cleanly from corrupted localStorage JSON', () => {
+  it('preserves v2 user theme choices and empty state after Reset All Data', () => {
+    const resetState: GogigiData = {
+      ...createDefaultData(),
+      settings: {
+        ...DEFAULT_SETTINGS,
+        theme: 'light',
+        weekStartsOn: 0,
+      },
+    };
+    mockStorage.setItem(STORAGE_KEY, JSON.stringify(resetState));
+
+    const loaded = loadGogigiData();
+    assert.equal(loaded.version, 2);
+    assert.deepEqual(loaded.habits, []);
+    assert.deepEqual(loaded.logs, {});
+    assert.equal(loaded.settings.theme, 'light');
+    assert.equal(loaded.settings.weekStartsOn, 0);
+  });
+
+  it('recovers cleanly from corrupted localStorage JSON to showcase defaults', () => {
     mockStorage.setItem(STORAGE_KEY, '{not-valid-json');
     const loaded = loadGogigiData();
-    assert.deepEqual(loaded, createDefaultData());
+    const expected = createShowcaseData();
+    assert.equal(loaded.version, 2);
+    assert.equal(loaded.habits.length, expected.habits.length);
+    assert.deepEqual(
+      loaded.habits.map((h) => h.name),
+      expected.habits.map((h) => h.name),
+    );
+    assert.equal(loaded.settings.theme, 'dark');
   });
 
   it('returns structured SaveResult on success and QuotaExceededError', () => {
@@ -151,7 +183,7 @@ describe('storage utilities & hardened validation', () => {
   });
 
   it('removes all consecutive gogigi_notified_* keys without skipping and preserves app data', () => {
-    mockStorage.setItem(STORAGE_KEY, '{"version":1}');
+    mockStorage.setItem(STORAGE_KEY, '{"version":2}');
     mockStorage.setItem(`${NOTIFIED_KEY_PREFIX}2026-12-01`, '1');
     mockStorage.setItem(`${NOTIFIED_KEY_PREFIX}2026-12-02`, '1');
     mockStorage.setItem(`${NOTIFIED_KEY_PREFIX}2026-12-03`, '1');
@@ -160,7 +192,7 @@ describe('storage utilities & hardened validation', () => {
 
     clearNotifiedKeys();
 
-    assert.equal(mockStorage.getItem(STORAGE_KEY), '{"version":1}');
+    assert.equal(mockStorage.getItem(STORAGE_KEY), '{"version":2}');
     assert.equal(mockStorage.getItem('unrelated_key'), 'keep');
     assert.equal(mockStorage.getItem(`${NOTIFIED_KEY_PREFIX}2026-12-01`), null);
     assert.equal(mockStorage.getItem(`${NOTIFIED_KEY_PREFIX}2026-12-02`), null);
@@ -168,9 +200,9 @@ describe('storage utilities & hardened validation', () => {
     assert.equal(mockStorage.getItem(`${NOTIFIED_KEY_PREFIX}2026-12-04`), null);
   });
 
-  it('generates local-date backup filenames and defines timeOfDay on starter habits', () => {
+  it('generates local-date backup filenames and defines timeOfDay on all 6 Stitch starter habits', () => {
     assert.equal(getBackupFilename('2026-12-06'), 'gogigi-backup-2026-12-06.json');
-    assert.equal(STARTER_HABITS.length, 4);
+    assert.equal(STARTER_HABITS.length, 6);
     for (const starter of STARTER_HABITS) {
       assert.ok(starter.timeOfDay);
     }
@@ -215,6 +247,7 @@ describe('storage utilities & hardened validation', () => {
       '},"settings":{"theme":"system","weekStartsOn":0,"reminderEnabled":true,"reminderTime":"25:00"}}';
 
     const imported = parseGogigiImport(rawImport);
+    assert.equal(imported.version, 2);
     assert.equal(imported.habits.length, 2);
     assert.equal(imported.habits[0]?.name, 'Focus');
     assert.equal(imported.habits[0]?.description, 'Deep work');
@@ -232,6 +265,7 @@ describe('storage utilities & hardened validation', () => {
     assert.equal(imported.settings.weekStartsOn, 0);
     assert.equal(imported.settings.reminderEnabled, true);
     assert.equal(imported.settings.reminderTime, '09:00');
+    assert.equal(imported.settings.profileName, 'Gogigi');
 
     // Valid midnight reminder time round-trips cleanly
     const validBackup: GogigiData = {

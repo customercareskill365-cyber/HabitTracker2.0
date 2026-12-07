@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { ActiveTab, Habit, ThemeMode } from './types/habit';
+import type { ActiveTab, Habit, HabitTimeOfDay, ThemeMode } from './types/habit';
 import { getTodayKey } from './utils/dates';
 import { calculateDailyMomentumStreak } from './utils/habits';
 import { exportGogigiJson } from './utils/storage';
@@ -10,8 +10,8 @@ import { usePwaInstall } from './hooks/usePwaInstall';
 import { AppPlatformProvider, type AppPlatformContextValue } from './hooks/AppPlatformContext';
 import { AppShell } from './components/AppShell';
 import { TodayView } from './components/TodayView';
-import { CalendarView } from './components/CalendarView';
 import { StatsView } from './components/StatsView';
+import { RoutinesView } from './components/RoutinesView';
 import { SettingsView } from './components/SettingsView';
 import { HabitModal } from './components/HabitModal';
 
@@ -37,6 +37,7 @@ export function App() {
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => getTodayKey());
   const [modalOpen, setModalOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
+  const [defaultModalTime, setDefaultModalTime] = useState<HabitTimeOfDay>('morning');
 
   const handleThemeChange = useCallback(
     (theme: ThemeMode) => {
@@ -45,7 +46,7 @@ export function App() {
     [updateSettings],
   );
 
-  const { resolvedTheme, toggleQuickTheme } = useTheme(data.settings.theme, handleThemeChange);
+  useTheme(data.settings.theme, handleThemeChange);
 
   const handleDayRollover = useCallback((prevTodayKey: string, nextTodayKey: string) => {
     setSelectedDateKey((cur) => (cur === prevTodayKey ? nextTodayKey : cur));
@@ -75,8 +76,9 @@ export function App() {
 
   const headerDateKey = activeTab === 'today' ? selectedDateKey : todayKey;
 
-  const handleOpenNewHabit = useCallback(() => {
+  const handleOpenNewHabit = useCallback((timeOfDay: HabitTimeOfDay = 'morning') => {
     setEditingHabit(null);
+    setDefaultModalTime(timeOfDay);
     setModalOpen(true);
   }, []);
 
@@ -135,9 +137,8 @@ export function App() {
         onSelectTab={setActiveTab}
         headerDateKey={headerDateKey}
         activeStreak={activeStreak}
-        resolvedTheme={resolvedTheme}
-        onQuickThemeToggle={toggleQuickTheme}
-        onOpenNewHabit={handleOpenNewHabit}
+        profileName={data.settings.profileName ?? 'Gogigi'}
+        onOpenNewHabit={() => handleOpenNewHabit('morning')}
         showReminderBanner={showReminderBanner}
         remainingToday={remainingToday}
         onDismissReminder={dismissReminderBanner}
@@ -152,39 +153,43 @@ export function App() {
             weekStartsOn={data.settings.weekStartsOn}
             onSelectDate={setSelectedDateKey}
             onToggleHabit={toggleHabit}
-            onOpenNewHabit={handleOpenNewHabit}
+            onOpenNewHabit={() => handleOpenNewHabit('morning')}
             onEditHabit={handleEditHabit}
             onReorderHabit={reorderHabit}
             onLoadStarters={loadStarters}
           />
         )}
 
-        {activeTab === 'calendar' && (
-          <CalendarView
-            habits={activeHabits}
-            logs={data.logs}
-            todayKey={todayKey}
-            weekStartsOn={data.settings.weekStartsOn}
-            onToggleHabit={toggleHabit}
-          />
-        )}
-
-        {activeTab === 'stats' && (
+        {activeTab === 'streaks' && (
           <StatsView
             habits={activeHabits}
             archivedHabits={archivedHabits}
             logs={data.logs}
             todayKey={todayKey}
             weekStartsOn={data.settings.weekStartsOn}
+            onToggleHabit={toggleHabit}
             onUnarchiveHabit={restoreHabit}
             onDeleteHabit={deleteHabit}
+          />
+        )}
+
+        {activeTab === 'routines' && (
+          <RoutinesView
+            habits={activeHabits}
+            logs={data.logs}
+            todayKey={todayKey}
+            weekStartsOn={data.settings.weekStartsOn}
+            onToggleHabit={toggleHabit}
+            onEditHabit={handleEditHabit}
+            onReorderHabit={reorderHabit}
+            onAddInWindow={handleOpenNewHabit}
           />
         )}
 
         {activeTab === 'settings' && (
           <SettingsView
             settings={data.settings}
-            canInstallPwa={canInstallPwa}
+            canInstallPwa={Boolean(installPromptReady(canInstallPwa))}
             onInstallPwa={installPwa}
             onUpdateSettings={updateSettings}
             onExportJson={handleExportJson}
@@ -195,9 +200,10 @@ export function App() {
       </AppShell>
 
       <HabitModal
-        key={editingHabit?.id ?? (modalOpen ? 'new-open' : 'new-closed')}
+        key={editingHabit?.id ?? (modalOpen ? `new-${defaultModalTime}` : 'new-closed')}
         isOpen={modalOpen}
         editingHabit={editingHabit}
+        defaultTimeOfDay={defaultModalTime}
         onClose={handleCloseModal}
         onSave={handleSaveHabit}
         onArchive={archiveHabit}
@@ -205,6 +211,10 @@ export function App() {
       />
     </AppPlatformProvider>
   );
+}
+
+function installPromptReady(canInstallPwa: boolean): boolean {
+  return canInstallPwa;
 }
 
 export default App;

@@ -71,6 +71,7 @@ export interface AppSettings {
   weekStartsOn: 0 | 1; // 0 = Sunday, 1 = Monday
   reminderEnabled: boolean;
   reminderTime: string; // "HH:mm"
+  profileName?: string;
 }
 
 export interface GogigiData {
@@ -80,4 +81,4 @@ export interface GogigiData {
   settings: AppSettings;
 }
 
-export type ActiveTab = 'today' | 'calendar' | 'stats' | 'settings';
+export type ActiveTab = 'today' | 'streaks' | 'routines' | 'settings';
