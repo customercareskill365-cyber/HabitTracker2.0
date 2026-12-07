@@ -256,20 +256,22 @@ def test_today_checkin_filter_chips_and_progress_sync(ctx: RunContext) -> None:
         expect(card5).to_have_attribute("aria-pressed", "true")
         expect(card5).to_contain_text("Done")
 
-        # Mascot backflip overlay appears on check-in, loads sprite cleanly, and auto-cleans
+        # Articulated mascot backflip SVG appears on check-in, advances through motion phases, and auto-cleans
         mascot = page.get_by_test_id("mascot-celebration")
         expect(mascot).to_be_visible()
-        sprite_info = mascot.locator("img").evaluate(
-            """(el) => ({
-                src: el.getAttribute('src') || '',
-                complete: el.complete,
-                naturalWidth: el.naturalWidth
-            })"""
-        )
-        assert sprite_info["src"].endswith("mascot-rabbit.png"), f"Unexpected mascot src: {sprite_info}"
-        assert sprite_info["complete"] and sprite_info["naturalWidth"] > 0, f"Sprite failed load: {sprite_info}"
+        mascot_svg = page.get_by_test_id("mascot-rabbit-svg")
+        expect(mascot_svg).to_be_visible()
+        phases_seen: list[str] = []
+        for _ in range(10):
+            if mascot_svg.count() == 0:
+                break
+            phase = mascot_svg.get_attribute("data-phase")
+            if phase and phase not in phases_seen:
+                phases_seen.append(phase)
+            page.wait_for_timeout(75)
+        assert len(phases_seen) >= 2, f"Expected multi-phase articulated motion, observed {phases_seen}"
         assert_zero_shadows_and_blur(page)
-        expect(mascot).to_have_count(0, timeout=2_000)
+        expect(mascot).to_have_count(0, timeout=2_800)
 
         expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("5 / 6")
         expect(visible_testid(page, "daily-progress-percent")).to_contain_text("83%")
@@ -641,10 +643,14 @@ def capture_visual_screenshots(ctx: RunContext, screenshots_dir: Path) -> list[P
         page.keyboard.press("Escape")
         page.wait_for_timeout(120)
         visible_testid(page, "habit-card-stitch-5").click()
-        page.wait_for_timeout(420)
+        page.wait_for_timeout(720)
         mascot_shot = views_dir / "mascot_midflip.png"
         page.screenshot(path=str(mascot_shot), full_page=True)
         saved.append(mascot_shot)
+        page.wait_for_timeout(460)
+        mascot_win_shot = views_dir / "mascot_victory.png"
+        page.screenshot(path=str(mascot_win_shot), full_page=True)
+        saved.append(mascot_win_shot)
     finally:
         context.close()
 
