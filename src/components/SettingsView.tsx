@@ -1,8 +1,19 @@
-import React, { useRef, useState } from 'react';
-import { Bell, Download, Monitor, Moon, Smartphone, Sun, Trash2, Upload } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  Bell,
+  Download,
+  Monitor,
+  Moon,
+  Smartphone,
+  Sun,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { AppSettings, ThemeMode } from '../types/habit';
+import { useAppPlatform } from '../hooks/AppPlatformContext';
+import { parseGogigiImport } from '../utils/storage';
 
-interface SettingsViewProps {
+export interface SettingsViewProps {
   settings: AppSettings;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
@@ -12,7 +23,7 @@ interface SettingsViewProps {
   onResetAll: () => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({
+export function SettingsView({
   settings,
   canInstallPwa,
   onInstallPwa,
@@ -20,15 +31,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onExportJson,
   onImportJson,
   onResetAll,
-}) => {
+}: SettingsViewProps) {
+  const {
+    notificationPermission,
+    requestNotificationPermission,
+    isPwaInstalled,
+    habitsCount,
+    archivedCount,
+  } = useAppPlatform();
+
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [pendingImportJson, setPendingImportJson] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
   const handleToggleReminder = async () => {
     if (!settings.reminderEnabled) {
-      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-        await Notification.requestPermission();
+      if (notificationPermission === 'default') {
+        await requestNotificationPermission();
       }
       onUpdateSettings({ reminderEnabled: true });
     } else {
@@ -36,78 +59,112 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const applyImport = (jsonText: string) => {
+    try {
+      onImportJson(jsonText);
+      setImportStatus({ type: 'success', text: 'Backup restored successfully.' });
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Could not read backup file. Please select a valid GOGIGI JSON.';
+      setImportStatus({ type: 'error', text: msg });
+    } finally {
+      setPendingImportJson(null);
+    }
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+
     const reader = new FileReader();
     reader.onload = () => {
+      const raw = String(reader.result ?? '');
       try {
-        onImportJson(String(reader.result ?? ''));
-        setImportMessage('Backup restored successfully.');
-      } catch {
-        setImportMessage('Could not read backup file. Please select a valid GOGIGI JSON.');
+        // Validate upfront so corrupt files immediately show an error instead of an overwrite prompt
+        parseGogigiImport(raw);
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Could not read backup file. Please select a valid GOGIGI JSON.';
+        setPendingImportJson(null);
+        setImportStatus({ type: 'error', text: msg });
+        return;
+      }
+
+      if (habitsCount + archivedCount > 0) {
+        setPendingImportJson(raw);
+        setImportStatus(null);
+      } else {
+        applyImport(raw);
       }
     };
     reader.readAsText(file);
-    e.target.value = '';
   };
 
   const themes: { id: ThemeMode; label: string; icon: React.ReactNode }[] = [
-    { id: 'light', label: 'Light', icon: <Sun className="w-4 h-4" /> },
-    { id: 'dark', label: 'Dark', icon: <Moon className="w-4 h-4" /> },
-    { id: 'system', label: 'System', icon: <Monitor className="w-4 h-4" /> },
+    { id: 'dark', label: 'Dark', icon: <Moon className="w-4 h-4" aria-hidden="true" /> },
+    { id: 'light', label: 'Light', icon: <Sun className="w-4 h-4" aria-hidden="true" /> },
+    { id: 'system', label: 'System', icon: <Monitor className="w-4 h-4" aria-hidden="true" /> },
   ];
 
+  const card = 'rounded-card bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg';
+
   return (
-    <div className="space-y-4">
+    <div data-testid="settings-view" className="flex flex-col gap-gutter-md md:gap-gutter-lg">
       {/* PWA Install Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Smartphone className="w-5 h-5" />
+      <section className={card}>
+        <div className="flex items-start justify-between gap-gutter-md">
+          <div className="flex items-start gap-gutter-sm">
+            <div className="w-10 h-10 rounded-control bg-surface-container-high border border-primary-container text-primary flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Install GOGIGI App
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {canInstallPwa
-                  ? 'Add GOGIGI to your home screen for instant offline access.'
-                  : 'Works offline! Use your browser menu ("Add to Home Screen" or "Install App") to install.'}
+              <h2 className="font-title text-title-md text-on-surface">Install GOGIGI App</h2>
+              <p className="font-body text-body-md text-on-surface-variant mt-0.5">
+                {isPwaInstalled
+                  ? 'GOGIGI is installed and running in standalone offline mode.'
+                  : canInstallPwa
+                    ? 'Add GOGIGI to your home screen for instant offline access.'
+                    : 'Offline-ready! Use your browser menu ("Add to Home Screen" or "Install App") to install.'}
               </p>
             </div>
           </div>
-          {canInstallPwa && (
+
+          {canInstallPwa && !isPwaInstalled && (
             <button
               type="button"
+              data-testid="pwa-install-btn"
               onClick={onInstallPwa}
-              className="shrink-0 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold shadow-sm cursor-pointer"
+              className="shrink-0 px-gutter-md py-gutter-xs rounded-control bg-primary-container text-on-primary-container border border-primary hover:bg-primary hover:text-on-primary font-label text-label-md transition-colors duration-state-change cursor-pointer"
             >
               Install
             </button>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Appearance & Calendar */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-4">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white mb-2.5">
-            Appearance
-          </h2>
-          <div className="grid grid-cols-3 gap-2">
+      {/* Appearance & Week Start */}
+      <section className={`${card} flex flex-col gap-gutter-md`}>
+        <div className="flex flex-col gap-gutter-sm">
+          <h2 className="font-title text-title-md text-on-surface">Appearance</h2>
+          <div className="grid grid-cols-3 gap-gutter-sm">
             {themes.map((t) => {
               const active = settings.theme === t.id;
               return (
                 <button
                   key={t.id}
                   type="button"
+                  data-testid={`theme-option-${t.id}`}
+                  aria-pressed={active}
                   onClick={() => onUpdateSettings({ theme: t.id })}
-                  className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`py-gutter-sm px-gutter-md rounded-control border font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
                     active
-                      ? 'bg-slate-900 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      ? 'bg-primary-container text-on-primary-container border-primary'
+                      : 'bg-surface-container-high text-on-surface-variant border-outline-variant hover:border-primary hover:text-primary'
                   }`}
                 >
                   {t.icon}
@@ -118,55 +175,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div className="pt-gutter-md border-t border-outline-variant flex items-center justify-between gap-gutter-md">
           <div>
-            <p className="text-sm font-semibold text-slate-900 dark:text-white">
-              Week Starts On
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="font-title text-title-md text-on-surface">Week Starts On</p>
+            <p className="font-body text-body-md text-on-surface-variant">
               Used for weekly targets and calendar
             </p>
           </div>
-          <div className="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+          <div className="flex rounded-control bg-surface-container-lowest border border-outline-variant p-1 gap-1">
             <button
               type="button"
+              data-testid="week-start-mon"
+              aria-pressed={settings.weekStartsOn === 1}
               onClick={() => onUpdateSettings({ weekStartsOn: 1 })}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-gutter-md py-1 rounded-sm font-label text-label-md transition-colors duration-state-change cursor-pointer ${
                 settings.weekStartsOn === 1
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'bg-primary-container text-on-primary-container'
+                  : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               Mon
             </button>
             <button
               type="button"
+              data-testid="week-start-sun"
+              aria-pressed={settings.weekStartsOn === 0}
               onClick={() => onUpdateSettings({ weekStartsOn: 0 })}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-gutter-md py-1 rounded-sm font-label text-label-md transition-colors duration-state-change cursor-pointer ${
                 settings.weekStartsOn === 0
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400'
+                  ? 'bg-primary-container text-on-primary-container'
+                  : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               Sun
             </button>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Daily Reminder */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Bell className="w-4 h-4" />
+      <section className={`${card} flex flex-col gap-gutter-sm`}>
+        <div className="flex items-center justify-between gap-gutter-md">
+          <div className="flex items-center gap-gutter-sm">
+            <div className="w-9 h-9 rounded-control bg-surface-container-high border border-neon-cobalt text-secondary flex items-center justify-center shrink-0">
+              <Bell className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                Daily Reminder
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Browser notification & in-app nudge
+              <p className="font-title text-title-md text-on-surface">Daily Reminder</p>
+              <p className="font-body text-body-md text-on-surface-variant">
+                Browser notification &amp; in-app nudge
               </p>
             </div>
           </div>
@@ -174,14 +231,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             role="switch"
+            data-testid="reminder-toggle"
+            aria-label="Toggle daily reminder"
             aria-checked={settings.reminderEnabled}
             onClick={handleToggleReminder}
-            className={`w-12 h-7 rounded-full transition-colors p-1 cursor-pointer ${
-              settings.reminderEnabled ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'
+            className={`w-12 h-7 rounded-full border transition-colors duration-state-change p-1 cursor-pointer ${
+              settings.reminderEnabled
+                ? 'bg-primary-container border-primary'
+                : 'bg-surface-container-lowest border-outline-variant'
             }`}
           >
             <span
-              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+              className={`block w-4.5 h-4.5 rounded-full bg-on-surface transition-transform duration-state-change ${
                 settings.reminderEnabled ? 'translate-x-5' : 'translate-x-0'
               }`}
             />
@@ -189,96 +250,146 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {settings.reminderEnabled && (
-          <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-            <label htmlFor="reminder-time" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <div className="flex items-center justify-between pt-gutter-sm border-t border-outline-variant">
+            <label htmlFor="reminder-time" className="font-label text-label-md text-on-surface">
               Reminder Time
             </label>
             <input
               id="reminder-time"
+              data-testid="reminder-time-input"
               type="time"
               value={settings.reminderTime}
               onChange={(e) => onUpdateSettings({ reminderTime: e.target.value })}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-mono-num text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700"
+              className="px-gutter-md py-gutter-xs rounded-control bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface focus:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
             />
           </div>
         )}
-      </div>
+
+        {settings.reminderEnabled &&
+          (notificationPermission === 'denied' || notificationPermission === 'unsupported') && (
+            <p
+              data-testid="reminder-permission-warning"
+              className="rounded-control bg-error-container border border-error px-gutter-sm py-gutter-xs font-body text-body-md text-on-error-container"
+            >
+              {notificationPermission === 'denied'
+                ? 'Browser notifications are blocked for this site. In-app reminder banners will still appear.'
+                : 'Browser notifications are unsupported here. In-app reminder banners will still appear.'}
+            </p>
+          )}
+      </section>
 
       {/* Backup & Data */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-3">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-          Backup & Data (Local-First)
-        </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+      <section className={`${card} flex flex-col gap-gutter-sm`}>
+        <h2 className="font-title text-title-md text-on-surface">Backup &amp; Data (Local-First)</h2>
+        <p className="font-body text-body-md text-on-surface-variant">
           Your habits and history are stored locally on this device. Export a JSON backup anytime.
         </p>
 
-        <div className="flex gap-2.5">
+        <div className="flex gap-gutter-sm">
           <button
             type="button"
+            data-testid="export-json-btn"
             onClick={onExportJson}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="flex-1 py-gutter-sm px-gutter-md rounded-control bg-surface-container-high border border-outline-variant hover:border-primary hover:text-primary text-on-surface font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change cursor-pointer"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-4 h-4" aria-hidden="true" />
             Export JSON
           </button>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="flex-1 py-gutter-sm px-gutter-md rounded-control bg-surface-container-high border border-outline-variant hover:border-primary hover:text-primary text-on-surface font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change cursor-pointer"
           >
-            <Upload className="w-4 h-4" />
+            <Upload className="w-4 h-4" aria-hidden="true" />
             Import JSON
           </button>
           <input
             ref={fileInputRef}
+            data-testid="import-json-input"
             type="file"
-            accept="application/json"
+            accept="application/json,.json"
             onChange={handleFileChange}
             className="hidden"
           />
         </div>
 
-        {importMessage && (
-          <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-            {importMessage}
-          </p>
-        )}
-
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-          {!confirmReset ? (
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              className="w-full py-2.5 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4" />
-              Reset All Data
-            </button>
-          ) : (
-            <div className="flex gap-2">
+        {pendingImportJson && (
+          <div className="rounded-control bg-surface-container-high border border-primary-container p-gutter-sm flex flex-col gap-gutter-xs">
+            <p className="font-body text-body-md text-on-surface">
+              Importing will replace your current {habitsCount + archivedCount} habit(s) and logs.
+              Continue?
+            </p>
+            <div className="flex gap-gutter-sm">
               <button
                 type="button"
-                onClick={() => setConfirmReset(false)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer"
+                data-testid="import-cancel-btn"
+                onClick={() => setPendingImportJson(null)}
+                className="flex-1 py-1.5 rounded-control bg-surface-container border border-outline-variant text-on-surface-variant font-label text-label-md cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                data-testid="import-confirm-btn"
+                onClick={() => applyImport(pendingImportJson)}
+                className="flex-1 py-1.5 rounded-control bg-primary-container border border-primary text-on-primary-container font-label text-label-md cursor-pointer"
+              >
+                Replace &amp; Restore
+              </button>
+            </div>
+          </div>
+        )}
+
+        {importStatus && (
+          <p
+            data-testid="import-status-message"
+            data-status={importStatus.type}
+            className={`rounded-control border px-gutter-sm py-gutter-xs font-body text-body-md ${
+              importStatus.type === 'error'
+                ? 'bg-error-container border-error text-on-error-container'
+                : 'bg-surface-container-high border-secondary text-secondary'
+            }`}
+          >
+            {importStatus.text}
+          </p>
+        )}
+
+        <div className="pt-gutter-sm border-t border-outline-variant">
+          {!confirmReset ? (
+            <button
+              type="button"
+              data-testid="reset-all-btn"
+              onClick={() => setConfirmReset(true)}
+              className="w-full py-gutter-sm rounded-control bg-error-container border border-error text-on-error-container font-label text-label-md flex items-center justify-center gap-gutter-xs transition-colors duration-state-change cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              Reset All Data
+            </button>
+          ) : (
+            <div className="flex gap-gutter-sm">
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="flex-1 py-gutter-sm rounded-control bg-surface-container-high border border-outline-variant text-on-surface-variant font-label text-label-md cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="reset-all-confirm-btn"
                 onClick={() => {
                   onResetAll();
                   setConfirmReset(false);
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+                className="flex-1 py-gutter-sm rounded-control bg-error border border-error text-on-error font-label text-label-md cursor-pointer"
               >
                 Confirm Reset
               </button>
             </div>
           )}
         </div>
-      </div>
+      </section>
     </div>
   );
-};
+}

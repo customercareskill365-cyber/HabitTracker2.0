@@ -1,3 +1,32 @@
+const STITCH_WEEKDAYS_LONG = [
+  'SUNDAY',
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+] as const;
+
+const STITCH_WEEKDAYS_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+const STITCH_WEEKDAYS_SINGLE = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
+const STITCH_MONTHS_SHORT = [
+  'JAN',
+  'FEB',
+  'MAR',
+  'APR',
+  'MAY',
+  'JUN',
+  'JUL',
+  'AUG',
+  'SEP',
+  'OCT',
+  'NOV',
+  'DEC',
+] as const;
+
+export const DEFAULT_REMINDER_MINS = 9 * 60; // 09:00 (540 minutes)
+
 /**
  * Formats a Date object as local "YYYY-MM-DD" without UTC timezone drift.
  */
@@ -11,6 +40,13 @@ export function toDateKey(date: Date): string {
 export function parseDateKey(dateKey: string): Date {
   const [y, m, d] = dateKey.split('-').map(Number);
   return new Date(y, m - 1, d);
+}
+
+export function isValidDateKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  return toDateKey(parseDateKey(value)) === value;
 }
 
 export function getTodayKey(): string {
@@ -79,6 +115,64 @@ export function getShortWeekdayNames(weekStartsOn: 0 | 1 = 1): string[] {
   const base = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   if (weekStartsOn === 0) return base;
   return [...base.slice(1), base[0]];
+}
+
+/**
+ * e.g., "2026-12-06" -> "SUNDAY, DEC 6"
+ */
+export function formatStitchDateKicker(dateKey: string): string {
+  const dt = parseDateKey(dateKey);
+  return `${STITCH_WEEKDAYS_LONG[dt.getDay()]}, ${STITCH_MONTHS_SHORT[dt.getMonth()]} ${dt.getDate()}`;
+}
+
+/**
+ * e.g., "2026-12-06" -> "SUN, DEC 6"
+ */
+export function formatStitchDateCompact(dateKey: string): string {
+  const dt = parseDateKey(dateKey);
+  return `${STITCH_WEEKDAYS_SHORT[dt.getDay()]}, ${STITCH_MONTHS_SHORT[dt.getMonth()]} ${dt.getDate()}`;
+}
+
+/**
+ * weekStartsOn=1 -> ['MON'..'SUN']; weekStartsOn=0 -> ['SUN'..'SAT']
+ */
+export function getWeekdayAbbrev3(weekStartsOn: 0 | 1 = 1): string[] {
+  if (weekStartsOn === 0) return [...STITCH_WEEKDAYS_SHORT];
+  return [...STITCH_WEEKDAYS_SHORT.slice(1), STITCH_WEEKDAYS_SHORT[0]];
+}
+
+/**
+ * weekStartsOn=1 -> ['M','T','W','T','F','S','S']; weekStartsOn=0 -> ['S','M','T','W','T','F','S']
+ */
+export function getWeekdayAbbrev1(weekStartsOn: 0 | 1 = 1): string[] {
+  if (weekStartsOn === 0) return [...STITCH_WEEKDAYS_SINGLE];
+  return [...STITCH_WEEKDAYS_SINGLE.slice(1), STITCH_WEEKDAYS_SINGLE[0]];
+}
+
+/**
+ * Parses an "HH:mm" (or "H:mm") local reminder time into minutes since midnight (0..1439).
+ * Properly handles midnight "00:xx" (returns 0..59) without falsy coercion to 09:00.
+ * Falls back to DEFAULT_REMINDER_MINS (540 = 09:00) for invalid values.
+ */
+export function parseReminderTime(timeStr: string): number {
+  if (typeof timeStr !== 'string') return DEFAULT_REMINDER_MINS;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
+  if (!match) return DEFAULT_REMINDER_MINS;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (
+    !Number.isFinite(hours) ||
+    !Number.isFinite(minutes) ||
+    !Number.isInteger(hours) ||
+    !Number.isInteger(minutes) ||
+    hours < 0 ||
+    hours > 23 ||
+    minutes < 0 ||
+    minutes > 59
+  ) {
+    return DEFAULT_REMINDER_MINS;
+  }
+  return hours * 60 + minutes;
 }
 
 export function formatHeaderDate(dateKey: string, todayKey: string = getTodayKey()): string {

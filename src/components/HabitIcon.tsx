@@ -22,43 +22,54 @@ import type { HabitIconId } from '../types/habit';
 interface HabitIconProps {
   icon: HabitIconId;
   className?: string;
+  strokeWidth?: number;
 }
 
-export const HabitIcon: React.FC<HabitIconProps> = ({ icon, className = 'w-5 h-5' }) => {
+export const HabitIcon: React.FC<HabitIconProps> = ({
+  icon,
+  className = 'w-5 h-5',
+  strokeWidth,
+}) => {
+  const iconProps = {
+    className,
+    strokeWidth,
+    'aria-hidden': true as const,
+  };
+
   switch (icon) {
     case 'flame':
-      return <Flame className={className} />;
+      return <Flame {...iconProps} />;
     case 'droplets':
-      return <Droplets className={className} />;
+      return <Droplets {...iconProps} />;
     case 'book':
-      return <BookOpen className={className} />;
+      return <BookOpen {...iconProps} />;
     case 'dumbbell':
-      return <Dumbbell className={className} />;
+      return <Dumbbell {...iconProps} />;
     case 'moon':
-      return <Moon className={className} />;
+      return <Moon {...iconProps} />;
     case 'sun':
-      return <Sun className={className} />;
+      return <Sun {...iconProps} />;
     case 'heart':
-      return <Heart className={className} />;
+      return <Heart {...iconProps} />;
     case 'code':
-      return <Code2 className={className} />;
+      return <Code2 {...iconProps} />;
     case 'music':
-      return <Music className={className} />;
+      return <Music {...iconProps} />;
     case 'leaf':
-      return <Leaf className={className} />;
+      return <Leaf {...iconProps} />;
     case 'coffee':
-      return <Coffee className={className} />;
+      return <Coffee {...iconProps} />;
     case 'sparkles':
-      return <Sparkles className={className} />;
+      return <Sparkles {...iconProps} />;
     case 'target':
-      return <Target className={className} />;
+      return <Target {...iconProps} />;
     case 'zap':
-      return <Zap className={className} />;
+      return <Zap {...iconProps} />;
     case 'brain':
-      return <Brain className={className} />;
+      return <Brain {...iconProps} />;
     case 'footprints':
-      return <Footprints className={className} />;
+      return <Footprints {...iconProps} />;
     default:
-      return <Target className={className} />;
+      return <Target {...iconProps} />;
   }
 };

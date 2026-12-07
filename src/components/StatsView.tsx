@@ -1,38 +1,49 @@
-import React from 'react';
+import { useState } from 'react';
 import { ArchiveRestore, Award, CheckCircle2, Flame, Trash2, TrendingUp } from 'lucide-react';
 import type { Habit, HabitLogs } from '../types/habit';
-import { addDays, getTodayKey } from '../utils/dates';
-import { calculateHabitStats, HABIT_COLORS, isHabitCompleted } from '../utils/habits';
+import { getTodayKey } from '../utils/dates';
+import {
+  calculateHabitStats,
+  getHabitWeekTrail,
+  HABIT_COLORS,
+} from '../utils/habits';
 import { HabitIcon } from './HabitIcon';
 
-interface StatsViewProps {
+export interface StatsViewProps {
   habits: Habit[];
   archivedHabits: Habit[];
   logs: HabitLogs;
+  todayKey?: string;
   weekStartsOn: 0 | 1;
   onUnarchiveHabit: (habitId: string) => void;
   onDeleteHabit: (habitId: string) => void;
 }
 
-export const StatsView: React.FC<StatsViewProps> = ({
+export function StatsView({
   habits,
   archivedHabits,
   logs,
+  todayKey: todayKeyProp,
   weekStartsOn,
   onUnarchiveHabit,
   onDeleteHabit,
-}) => {
-  const todayKey = getTodayKey();
+}: StatsViewProps) {
+  const todayKey = todayKeyProp ?? getTodayKey();
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const habitStatsList = habits.map((h) => ({
     habit: h,
     stats: calculateHabitStats(h, logs, weekStartsOn, todayKey),
+    trail: getHabitWeekTrail(h.id, logs, todayKey),
   }));
 
-  const totalCheckIns = Object.values(logs).reduce(
-    (sum, dayMap) => sum + Object.values(dayMap).filter(Boolean).length,
-    0,
-  );
+  let totalCheckIns = 0;
+  for (const [dateKey, dayMap] of Object.entries(logs)) {
+    if (dateKey > todayKey || !dayMap) continue;
+    for (const done of Object.values(dayMap)) {
+      if (done === true) totalCheckIns++;
+    }
+  }
 
   const overallBestStreak = habitStatsList.reduce(
     (max, item) => Math.max(max, item.stats.bestStreak),
@@ -47,159 +58,199 @@ export const StatsView: React.FC<StatsViewProps> = ({
         )
       : 0;
 
-  // Last 7 days keys for mini-dots
-  const last7Days = Array.from({ length: 7 }, (_, i) => addDays(todayKey, i - 6));
-
   return (
-    <div className="space-y-4">
-      {/* Overview Metrics */}
-      <div className="grid grid-cols-3 gap-2.5">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs">
-          <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 mb-1">
-            <CheckCircle2 className="w-4 h-4" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Check-ins</span>
-          </div>
-          <p className="text-2xl font-mono-num font-bold text-slate-900 dark:text-white">
+    <div data-testid="stats-view" className="flex flex-col gap-gutter-md md:gap-gutter-lg">
+      {/* 3 KPI Overview Cards */}
+      <div className="grid grid-cols-3 gap-gutter-sm md:gap-gutter-md">
+        <article
+          data-testid="stat-total-checkins"
+          className="rounded-card bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs"
+        >
+          <div className="flex items-center gap-gutter-xs text-primary">
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="font-label text-label-sm uppercase truncate">Check-ins</span>
+          </div>{' '}
+          <span className="font-mono text-mono-lg text-on-surface tabular-nums">
             {totalCheckIns}
-          </p>
-        </div>
+          </span>
+        </article>
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs">
-          <div className="flex items-center gap-1.5 text-orange-500 mb-1">
-            <Award className="w-4 h-4" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Best</span>
-          </div>
-          <p className="text-2xl font-mono-num font-bold text-slate-900 dark:text-white">
-            {overallBestStreak}d
-          </p>
-        </div>
+        <article
+          data-testid="stat-best-streak"
+          className="rounded-card bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs"
+        >
+          <div className="flex items-center gap-gutter-xs text-secondary">
+            <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="font-label text-label-sm uppercase truncate">Best Streak</span>
+          </div>{' '}
+          <span className="font-mono text-mono-lg text-on-surface tabular-nums">
+            {overallBestStreak} {overallBestStreak === 1 ? 'day' : 'days'}
+          </span>
+        </article>
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs">
-          <div className="flex items-center gap-1.5 text-sky-500 mb-1">
-            <TrendingUp className="w-4 h-4" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider">30d Avg</span>
-          </div>
-          <p className="text-2xl font-mono-num font-bold text-slate-900 dark:text-white">
+        <article
+          data-testid="stat-30d-avg"
+          className="rounded-card bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs"
+        >
+          <div className="flex items-center gap-gutter-xs text-tertiary">
+            <TrendingUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="font-label text-label-sm uppercase truncate">30-Day Avg</span>
+          </div>{' '}
+          <span className="font-mono text-mono-lg text-on-surface tabular-nums">
             {avg30dRate}%
-          </p>
-        </div>
+          </span>
+        </article>
       </div>
 
-      {/* Per-Habit Breakdown */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
-          Habit Consistency
-        </h2>
+      {/* Per-Habit Consistency Cards */}
+      <section
+        aria-label="Habit consistency breakdown"
+        className="rounded-card bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md"
+      >
+        <h2 className="font-title text-title-lg text-on-surface">Habit Consistency</h2>
 
         {habitStatsList.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400 py-4 text-center">
-            Create habits in the Today tab to see your streaks and stats here.
+          <p className="font-body text-body-md text-on-surface-variant py-gutter-md text-center">
+            Create habits in the Today tab to see your streaks and 30-day analytics.
           </p>
         ) : (
-          <div className="space-y-4">
-            {habitStatsList.map(({ habit, stats }) => {
-              const theme = HABIT_COLORS[habit.color] ?? HABIT_COLORS.emerald;
+          <div className="flex flex-col gap-gutter-md">
+            {habitStatsList.map(({ habit, stats, trail }) => {
+              const theme = HABIT_COLORS[habit.color] ?? HABIT_COLORS.sky;
               return (
-                <div
+                <article
                   key={habit.id}
-                  className="pb-4 border-b border-slate-100 dark:border-slate-800 last:border-b-0 last:pb-0"
+                  data-testid={`stat-habit-${habit.id}`}
+                  className="pb-gutter-md border-b border-outline-variant last:border-b-0 last:pb-0 flex flex-col gap-gutter-sm"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.bgSoft} ${theme.text}`}>
+                  <div className="flex items-center justify-between gap-gutter-sm">
+                    <div className="flex items-center gap-gutter-sm min-w-0">
+                      <span
+                        className={`w-8 h-8 rounded-control flex items-center justify-center shrink-0 ${theme.bgSoft} ${theme.text}`}
+                        aria-hidden="true"
+                      >
                         <HabitIcon icon={habit.icon} className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                        <h3 className="font-title text-title-md text-on-surface truncate">
                           {habit.name}
                         </h3>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
-                          {stats.totalCompletions} total · Best {stats.bestStreak}d
+                        <p className="font-mono text-mono-md text-on-surface-variant tabular-nums">
+                          {stats.totalCompletions} total · Best {stats.bestStreak}d ·{' '}
+                          {stats.weeklyCompletions}/{habit.targetDaysPerWeek} wk
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      {stats.currentStreak > 0 && (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-orange-500/12 text-orange-600 dark:text-orange-400 text-xs font-mono-num font-bold">
-                          <Flame className="w-3.5 h-3.5 fill-current" />
-                          {stats.currentStreak}d
-                        </span>
-                      )}
-                      <span className="text-xs font-mono-num font-bold text-slate-700 dark:text-slate-200 w-10 text-right">
+                    <div className="flex items-center gap-gutter-sm shrink-0">
+                      <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-surface-container-high border border-neon-cobalt font-mono text-mono-md text-secondary tabular-nums">
+                        <Flame className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                        {stats.currentStreak}d
+                      </span>
+                      <span className="font-mono text-mono-md text-primary tabular-nums w-10 text-right">
                         {stats.completionRate30d}%
                       </span>
                     </div>
                   </div>
 
-                  {/* Last 7 days mini indicators + 30d bar */}
-                  <div className="flex items-center gap-3 pl-10">
-                    <div className="flex items-center gap-1">
-                      {last7Days.map((dKey) => {
-                        const done = isHabitCompleted(logs, dKey, habit.id);
-                        return (
-                          <span
-                            key={dKey}
-                            title={dKey}
-                            className={`w-2.5 h-2.5 rounded-xs ${
-                              done ? theme.dot : 'bg-slate-200 dark:bg-slate-800'
-                            }`}
-                          />
-                        );
-                      })}
+                  {/* 7-day circular trail + 30d progress bar */}
+                  <div className="flex items-center gap-gutter-md pl-10">
+                    <div
+                      className="flex items-center gap-1 shrink-0"
+                      aria-label="Last 7 days completion trail"
+                    >
+                      {trail.map((d) => (
+                        <span
+                          key={d.dateKey}
+                          title={d.dateKey}
+                          className={`w-2.5 h-2.5 rounded-full ${
+                            d.completed
+                              ? d.isEndDay
+                                ? 'bg-secondary-container'
+                                : 'bg-primary-container'
+                              : `bg-surface-container-lowest border ${d.isEndDay ? 'border-primary' : 'border-outline-variant'}`
+                          }`}
+                        />
+                      ))}
                     </div>
-                    <div className="flex-1 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div className="flex-1 h-2 rounded-full bg-surface-container-lowest border border-outline-variant overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${theme.dot} transition-all duration-300`}
+                        className="h-full bg-primary-container transition-[width] duration-progress-fill ease-progress-fill"
                         style={{ width: `${stats.completionRate30d}%` }}
                       />
                     </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Archived Habits */}
+      {archivedHabits.length > 0 && (
+        <section
+          data-testid="archived-habits-section"
+          aria-label="Archived habits"
+          className="rounded-card bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-sm"
+        >
+          <h2 className="font-title text-title-md text-on-surface">
+            Archived Habits ({archivedHabits.length})
+          </h2>
+
+          <div className="flex flex-col gap-gutter-sm">
+            {archivedHabits.map((h) => {
+              const confirming = confirmDeleteId === h.id;
+              return (
+                <div
+                  key={h.id}
+                  className="flex items-center justify-between gap-gutter-sm p-gutter-sm rounded-control bg-surface-container-low border border-outline-variant"
+                >
+                  <span className="font-body text-body-md text-on-surface-variant truncate">
+                    {h.name}
+                  </span>
+                  <div className="flex items-center gap-gutter-xs shrink-0">
+                    <button
+                      type="button"
+                      data-testid={`archive-restore-${h.id}`}
+                      onClick={() => onUnarchiveHabit(h.id)}
+                      className="px-gutter-sm py-1.5 rounded-control bg-surface-container-high border border-primary-container text-primary hover:bg-primary-container hover:text-on-primary-container font-label text-label-md flex items-center gap-1 transition-colors duration-state-change cursor-pointer"
+                    >
+                      <ArchiveRestore className="w-3.5 h-3.5" aria-hidden="true" />
+                      Restore
+                    </button>
+
+                    {!confirming ? (
+                      <button
+                        type="button"
+                        data-testid={`archive-delete-${h.id}`}
+                        aria-label={`Delete ${h.name}`}
+                        onClick={() => setConfirmDeleteId(h.id)}
+                        className="p-1.5 rounded-control bg-error-container border border-error text-on-error-container hover:bg-error hover:text-on-error transition-colors duration-state-change cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid={`archive-delete-confirm-${h.id}`}
+                        onClick={() => {
+                          onDeleteHabit(h.id);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="px-gutter-sm py-1.5 rounded-control bg-error border border-error text-on-error font-label text-label-md flex items-center gap-1 transition-colors duration-state-change cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Confirm
+                      </button>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
-        )}
-      </div>
-
-      {/* Archived Habits */}
-      {archivedHabits.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
-            Archived Habits ({archivedHabits.length})
-          </h2>
-          <div className="space-y-2">
-            {archivedHabits.map((h) => (
-              <div
-                key={h.id}
-                className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60"
-              >
-                <span className="text-sm font-medium text-slate-600 dark:text-slate-300 truncate">
-                  {h.name}
-                </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onUnarchiveHabit(h.id)}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                  >
-                    <ArchiveRestore className="w-3.5 h-3.5" />
-                    Restore
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteHabit(h.id)}
-                    aria-label={`Permanently delete ${h.name}`}
-                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/12 cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        </section>
       )}
     </div>
   );
-};
+}

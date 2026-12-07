@@ -1,21 +1,53 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#10b981" />
-    <meta name="description" content="GOGIGI — Create your target habits and check them off every day. Local-first, offline-ready habit tracker PWA." />
+    <meta name="theme-color" content="#091424" />
+    <script>
+      (function () {
+        var theme = 'dark';
+        try {
+          var raw = localStorage.getItem('gogigi_data_v1');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            var saved =
+              parsed && typeof parsed === 'object' && parsed.settings && typeof parsed.settings === 'object'
+                ? parsed.settings.theme
+                : null;
+            if (saved === 'light' || saved === 'dark' || saved === 'system') {
+              theme = saved;
+            }
+          }
+        } catch (e) {
+          // Fallback to Cyber Cobalt Dark on malformed JSON or blocked storage
+        }
+        var useDark =
+          theme === 'dark' ||
+          (theme === 'system' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var root = document.documentElement;
+        root.classList.toggle('dark', useDark);
+        root.style.colorScheme = useDark ? 'dark' : 'light';
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute('content', useDark ? '#091424' : '#F3F7FC');
+        }
+      })();
+    </script>
+    <meta
+      name="description"
+      content="GOGIGI — Create your target habits and check them off every day. Local-first, offline-ready habit tracker PWA."
+    />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="GOGIGI" />
     <link rel="icon" type="image/png" href="/pwa-192x192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <title>GOGIGI — Daily Habit Tracker</title>
   </head>
-  <body class="antialiased selection:bg-emerald-500/20 selection:text-emerald-700 dark:selection:text-emerald-300">
+  <body class="bg-surface-container-lowest text-on-surface font-body antialiased selection:bg-primary-container/30 selection:text-on-surface">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

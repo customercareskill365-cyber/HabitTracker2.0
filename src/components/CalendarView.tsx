@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Habit, HabitLogs } from '../types/habit';
 import {
@@ -12,28 +12,33 @@ import {
 import { HABIT_COLORS, isHabitCompleted } from '../utils/habits';
 import { HabitIcon } from './HabitIcon';
 
-interface CalendarViewProps {
+export interface CalendarViewProps {
   habits: Habit[];
   logs: HabitLogs;
+  todayKey?: string;
   weekStartsOn: 0 | 1;
   onToggleHabit: (habitId: string, dateKey: string) => void;
 }
 
-export const CalendarView: React.FC<CalendarViewProps> = ({
+export function CalendarView({
   habits,
   logs,
+  todayKey: todayKeyProp,
   weekStartsOn,
   onToggleHabit,
-}) => {
-  const todayKey = getTodayKey();
+}: CalendarViewProps) {
+  const todayKey = todayKeyProp ?? getTodayKey();
   const [todayYear, todayMonth] = todayKey.split('-').map(Number);
-  const [viewYear, setViewYear] = useState(() => new Date().getFullYear());
-  const [viewMonth, setViewMonth] = useState(() => new Date().getMonth());
+
+  const [viewYear, setViewYear] = useState(() => Number(todayKey.slice(0, 4)));
+  const [viewMonth, setViewMonth] = useState(() => Number(todayKey.slice(5, 7)) - 1);
   const [selectedHabitId, setSelectedHabitId] = useState<string>('all');
   const [inspectedDateKey, setInspectedDateKey] = useState<string>(todayKey);
 
   const cells = getMonthGrid(viewYear, viewMonth, weekStartsOn);
   const weekdayNames = getShortWeekdayNames(weekStartsOn);
+  const isCurrentMonth = viewYear === todayYear && viewMonth === todayMonth - 1;
+  const activeHabit = habits.find((h) => h.id === selectedHabitId) ?? null;
 
   const goToPrevMonth = () => {
     if (viewMonth === 0) {
@@ -45,7 +50,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   const goToNextMonth = () => {
-    if (viewYear === todayYear && viewMonth === todayMonth - 1) return;
     if (viewMonth === 11) {
       setViewYear((y) => y + 1);
       setViewMonth(0);
@@ -54,179 +58,253 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     }
   };
 
-  const isCurrentMonth = viewYear === todayYear && viewMonth === todayMonth - 1;
-  const activeHabit = habits.find((h) => h.id === selectedHabitId) ?? null;
+  const jumpToToday = () => {
+    setViewYear(todayYear);
+    setViewMonth(todayMonth - 1);
+    setInspectedDateKey(todayKey);
+  };
+
+  const navBtn =
+    'w-8 h-8 rounded-control bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer';
 
   return (
-    <div className="space-y-4">
+    <div data-testid="calendar-view" className="flex flex-col gap-gutter-md md:gap-gutter-lg">
       {/* Habit Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div
+        role="group"
+        aria-label="Filter calendar by habit"
+        className="flex items-center gap-gutter-xs md:gap-gutter-sm overflow-x-auto no-scrollbar py-0.5"
+      >
         <button
           type="button"
+          data-testid="calendar-filter-all"
+          aria-pressed={selectedHabitId === 'all'}
           onClick={() => setSelectedHabitId('all')}
-          className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+          className={`shrink-0 px-gutter-md py-gutter-xs rounded-full border font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
             selectedHabitId === 'all'
-              ? 'bg-slate-900 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+              ? 'bg-primary-container text-on-primary-container border-primary'
+              : 'bg-surface-container-high text-on-surface-variant border-outline-variant hover:border-primary hover:text-primary'
           }`}
         >
           All Habits
         </button>
+
         {habits.map((h) => {
           const active = selectedHabitId === h.id;
-          const theme = HABIT_COLORS[h.color] ?? HABIT_COLORS.emerald;
           return (
             <button
               key={h.id}
               type="button"
+              data-testid={`calendar-filter-${h.id}`}
+              aria-pressed={active}
               onClick={() => setSelectedHabitId(h.id)}
-              className={`shrink-0 px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`shrink-0 px-gutter-md py-gutter-xs rounded-full border font-label text-label-md flex items-center gap-gutter-xs transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
                 active
-                  ? `${theme.solid} shadow-xs`
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-primary-container text-on-primary-container border-primary'
+                  : 'bg-surface-container-high text-on-surface-variant border-outline-variant hover:border-primary hover:text-primary'
               }`}
             >
               <HabitIcon icon={h.icon} className="w-3.5 h-3.5" />
-              <span className="max-w-[120px] truncate">{h.name}</span>
+              <span className="max-w-[140px] truncate">{h.name}</span>
             </button>
           );
         })}
       </div>
 
-      {/* Monthly Calendar Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
-        <div className="flex items-center justify-between mb-4">
-          <button
-            type="button"
-            onClick={goToPrevMonth}
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            aria-label="Previous month"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            {formatMonthYear(viewYear, viewMonth)}
-          </h2>
-          <button
-            type="button"
-            onClick={goToNextMonth}
-            disabled={isCurrentMonth}
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-            aria-label="Next month"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+      {/* Desktop 7/5 split */}
+      <div className="flex flex-col gap-gutter-md lg:grid lg:grid-cols-12 lg:gap-gutter-lg lg:items-start">
+        {/* Monthly Grid Card */}
+        <section
+          aria-label="Monthly habit calendar"
+          className="lg:col-span-7 rounded-card bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md"
+        >
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <button
+              type="button"
+              data-testid="calendar-prev-month"
+              aria-label="Previous month"
+              onClick={goToPrevMonth}
+              className={navBtn}
+            >
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            </button>
 
-        {/* Weekday headers */}
-        <div className="grid grid-cols-7 gap-1.5 mb-2">
-          {weekdayNames.map((wd) => (
-            <div key={wd} className="text-center text-[11px] font-semibold uppercase text-slate-400 dark:text-slate-500">
-              {wd}
-            </div>
-          ))}
-        </div>
-
-        {/* Days Grid */}
-        <div className="grid grid-cols-7 gap-1.5">
-          {cells.map((cell) => {
-            const future = isFutureDate(cell.dateKey, todayKey);
-            const isToday = cell.dateKey === todayKey;
-            const isInspected = cell.dateKey === inspectedDateKey;
-
-            let cellStyle = 'bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300';
-            if (activeHabit) {
-              const done = isHabitCompleted(logs, cell.dateKey, activeHabit.id);
-              const theme = HABIT_COLORS[activeHabit.color] ?? HABIT_COLORS.emerald;
-              if (done) {
-                cellStyle = `${theme.solid} shadow-xs`;
-              }
-            } else if (habits.length > 0) {
-              const doneCount = habits.filter((h) => isHabitCompleted(logs, cell.dateKey, h.id)).length;
-              if (doneCount === habits.length) {
-                cellStyle = 'bg-emerald-500 text-white shadow-xs';
-              } else if (doneCount > 0) {
-                cellStyle = 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200';
-              }
-            }
-
-            return (
-              <button
-                key={cell.dateKey}
-                type="button"
-                disabled={future}
-                onClick={() => {
-                  if (activeHabit) {
-                    onToggleHabit(activeHabit.id, cell.dateKey);
-                  } else {
-                    setInspectedDateKey(cell.dateKey);
-                  }
-                }}
-                className={`aspect-square rounded-xl flex flex-col items-center justify-center text-xs font-mono-num font-semibold transition-all cursor-pointer ${cellStyle} ${
-                  !cell.inCurrentMonth ? 'opacity-35' : ''
-                } ${future ? 'opacity-25 pointer-events-none' : 'hover:scale-105 active:scale-95'} ${
-                  isToday ? 'ring-2 ring-slate-900 dark:ring-white ring-offset-1 ring-offset-white dark:ring-offset-slate-900' : ''
-                } ${
-                  !activeHabit && isInspected && !isToday ? 'ring-2 ring-emerald-500/60' : ''
-                }`}
+            <div className="flex items-center gap-gutter-sm">
+              <h2
+                data-testid="calendar-month-label"
+                className="font-headline text-headline-md text-on-surface"
               >
-                {cell.dayNumber}
-              </button>
-            );
-          })}
-        </div>
+                {formatMonthYear(viewYear, viewMonth)}
+              </h2>
+              {(!isCurrentMonth || inspectedDateKey !== todayKey) && (
+                <button
+                  type="button"
+                  data-testid="calendar-today-btn"
+                  onClick={jumpToToday}
+                  className="px-gutter-sm py-0.5 rounded-full bg-surface-container-high border border-primary-container text-primary font-label text-label-sm hover:bg-primary-container hover:text-on-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+                >
+                  Today
+                </button>
+              )}
+            </div>
 
-        <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center mt-3">
-          {activeHabit
-            ? `Tap any day to check or uncheck "${activeHabit.name}".`
-            : 'Tap any day to view or edit your check-ins below.'}
-        </p>
-      </div>
+            <button
+              type="button"
+              data-testid="calendar-next-month"
+              aria-label="Next month"
+              onClick={goToNextMonth}
+              className={navBtn}
+            >
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
 
-      {/* Day Detail Panel when in "All Habits" mode */}
-      {!activeHabit && habits.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
-            {formatFullDate(inspectedDateKey)}
-          </h3>
-          <div className="space-y-2">
-            {habits.map((h) => {
-              const done = isHabitCompleted(logs, inspectedDateKey, h.id);
-              const theme = HABIT_COLORS[h.color] ?? HABIT_COLORS.emerald;
+          <div className="grid grid-cols-7 gap-gutter-xs">
+            {weekdayNames.map((wd) => (
+              <div
+                key={wd}
+                className="text-center font-label text-label-sm uppercase text-outline py-1"
+              >
+                {wd}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-gutter-xs">
+            {cells.map((cell) => {
+              const future = isFutureDate(cell.dateKey, todayKey);
+              const isToday = cell.dateKey === todayKey;
+              const isInspected = cell.dateKey === inspectedDateKey;
+
+              let cellStyle =
+                'bg-surface-container-low border-outline-variant text-on-surface-variant';
+
+              if (activeHabit) {
+                const done = isHabitCompleted(logs, cell.dateKey, activeHabit.id);
+                if (done) {
+                  cellStyle = 'bg-primary-container border-primary text-on-primary-container';
+                }
+              } else if (habits.length > 0) {
+                const doneCount = habits.filter((h) =>
+                  isHabitCompleted(logs, cell.dateKey, h.id),
+                ).length;
+                if (doneCount === habits.length) {
+                  cellStyle =
+                    'bg-secondary-container border-secondary text-on-secondary-container';
+                } else if (doneCount > 0) {
+                  cellStyle = 'bg-surface-container-high border-neon-cobalt text-primary';
+                }
+              }
+
               return (
                 <button
-                  key={h.id}
+                  key={cell.dateKey}
                   type="button"
-                  onClick={() => onToggleHabit(h.id, inspectedDateKey)}
-                  className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
-                    done
-                      ? 'border-emerald-500/35 bg-emerald-50/40 dark:bg-emerald-950/20'
-                      : 'border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                  }`}
+                  data-testid={`calendar-day-${cell.dateKey}`}
+                  aria-label={`${formatFullDate(cell.dateKey)}${isToday ? ' (today)' : ''}`}
+                  aria-pressed={activeHabit ? isHabitCompleted(logs, cell.dateKey, activeHabit.id) : isInspected}
+                  disabled={future}
+                  onClick={() => {
+                    if (activeHabit) {
+                      onToggleHabit(activeHabit.id, cell.dateKey);
+                    } else {
+                      setInspectedDateKey(cell.dateKey);
+                    }
+                  }}
+                  className={`aspect-square rounded-control border flex items-center justify-center font-mono text-mono-md tabular-nums transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${cellStyle} ${
+                    !cell.inCurrentMonth ? 'opacity-40' : ''
+                  } ${future ? 'opacity-25 pointer-events-none' : 'hover:border-primary'} ${
+                    isToday ? 'outline-2 outline-secondary -outline-offset-2' : ''
+                  } ${!activeHabit && isInspected && !isToday ? 'outline-2 outline-primary -outline-offset-2' : ''}`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${theme.bgSoft} ${theme.text}`}>
-                      <HabitIcon icon={h.icon} className="w-4 h-4" />
-                    </span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      {h.name}
-                    </span>
-                  </div>
-                  <span
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                      done
-                        ? `${theme.solid}`
-                        : 'bg-slate-100 dark:bg-slate-800 text-transparent border border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <Check className="w-4 h-4 stroke-[2.75]" />
-                  </span>
+                  {cell.dayNumber}
                 </button>
               );
             })}
           </div>
-        </div>
-      )}
+
+          <p className="font-label text-label-sm text-outline text-center">
+            {activeHabit
+              ? `Tap any day to toggle "${activeHabit.name}".`
+              : 'Tap any day to inspect and toggle check-ins.'}
+          </p>
+        </section>
+
+        {/* Day Inspector Panel */}
+        <section
+          data-testid="calendar-day-detail"
+          aria-label="Selected day check-ins"
+          className="lg:col-span-5 rounded-card bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md"
+        >
+          <header className="flex items-center justify-between gap-gutter-sm border-b border-outline-variant pb-gutter-sm">
+            <h3 className="font-title text-title-md text-on-surface">
+              {formatFullDate(inspectedDateKey)}
+            </h3>
+            {habits.length > 0 && !activeHabit && (
+              <span className="font-mono text-mono-md text-primary tabular-nums shrink-0">
+                {habits.filter((h) => isHabitCompleted(logs, inspectedDateKey, h.id)).length} /{' '}
+                {habits.length}
+              </span>
+            )}
+          </header>
+
+          {habits.length === 0 ? (
+            <p className="font-body text-body-md text-on-surface-variant py-gutter-md text-center">
+              No active habits yet. Add a habit from Today to start logging history.
+            </p>
+          ) : activeHabit ? (
+            <div className="flex flex-col gap-gutter-sm">
+              <p className="font-body text-body-md text-on-surface-variant">
+                Filtering by <span className="text-primary font-semibold">{activeHabit.name}</span>.
+                Tap any past or current day on the calendar to check or uncheck it directly.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-gutter-sm">
+              {habits.map((h) => {
+                const done = isHabitCompleted(logs, inspectedDateKey, h.id);
+                const theme = HABIT_COLORS[h.color] ?? HABIT_COLORS.sky;
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    data-testid={`calendar-detail-toggle-${h.id}`}
+                    aria-pressed={done}
+                    onClick={() => onToggleHabit(h.id, inspectedDateKey)}
+                    className={`w-full flex items-center justify-between gap-gutter-sm p-gutter-sm rounded-control border transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
+                      done
+                        ? 'bg-surface-container-high border-primary-container'
+                        : 'bg-surface-container-low border-outline-variant hover:border-primary'
+                    }`}
+                  >
+                    <span className="flex items-center gap-gutter-sm min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-sm flex items-center justify-center shrink-0 ${theme.bgSoft} ${theme.text}`}
+                        aria-hidden="true"
+                      >
+                        <HabitIcon icon={h.icon} className="w-4 h-4" />
+                      </span>
+                      <span className="font-title text-title-md text-on-surface truncate">
+                        {h.name}
+                      </span>
+                    </span>
+                    <span
+                      className={`w-7 h-7 rounded-control border flex items-center justify-center shrink-0 transition-colors duration-state-change ${
+                        done
+                          ? 'bg-primary-container text-on-primary-container border-primary'
+                          : 'bg-surface-container-lowest text-outline border-outline-variant'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {done && <Check className="w-4 h-4 stroke-[3]" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
-};
+}

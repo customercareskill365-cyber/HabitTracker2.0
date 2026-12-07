@@ -26,6 +26,10 @@ export type HabitIconId =
   | 'brain'
   | 'footprints';
 
+export type HabitTimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night' | 'all-day';
+
+export type HabitFilter = 'all' | 'remaining' | 'completed';
+
 export interface Habit {
   id: string;
   name: string;
@@ -34,9 +38,25 @@ export interface Habit {
   color: HabitColorId;
   /** Target days per week (1-7). Defaults to 7 (every day). */
   targetDaysPerWeek: number;
+  /** Optional routine window; omitted in legacy v1 records and displayed as 'all-day'. */
+  timeOfDay?: HabitTimeOfDay;
   order: number;
   archived: boolean;
   createdAt: string;
+}
+
+export interface HabitInput {
+  name: string;
+  description?: string;
+  icon: HabitIconId;
+  color: HabitColorId;
+  targetDaysPerWeek: number;
+  timeOfDay?: HabitTimeOfDay;
+}
+
+export interface SaveResult {
+  ok: boolean;
+  error?: string;
 }
 
 /**

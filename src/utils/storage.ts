@@ -1,9 +1,22 @@
-import type { AppSettings, GogigiData, Habit } from '../types/habit';
+import type {
+  AppSettings,
+  GogigiData,
+  Habit,
+  HabitColorId,
+  HabitIconId,
+  HabitLogs,
+  HabitTimeOfDay,
+  SaveResult,
+  ThemeMode,
+} from '../types/habit.ts';
+import { getTodayKey, isValidDateKey } from './dates.ts';
+import { clampWeeklyTarget, HABIT_COLORS, HABIT_ICON_IDS, TIME_OF_DAY_OPTIONS } from './habits.ts';
 
-const STORAGE_KEY = 'gogigi_data_v1';
+export const STORAGE_KEY = 'gogigi_data_v1';
+export const NOTIFIED_KEY_PREFIX = 'gogigi_notified_';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'system',
+  theme: 'dark',
   weekStartsOn: 1,
   reminderEnabled: false,
   reminderTime: '09:00',
@@ -16,6 +29,15 @@ export const DEFAULT_DATA: GogigiData = {
   settings: DEFAULT_SETTINGS,
 };
 
+export function createDefaultData(): GogigiData {
+  return {
+    version: 1,
+    habits: [],
+    logs: {},
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
 export const STARTER_HABITS: Omit<Habit, 'id' | 'order' | 'archived' | 'createdAt'>[] = [
   {
     name: 'Drink 2L Water',
@@ -23,6 +45,7 @@ export const STARTER_HABITS: Omit<Habit, 'id' | 'order' | 'archived' | 'createdA
     icon: 'droplets',
     color: 'sky',
     targetDaysPerWeek: 7,
+    timeOfDay: 'all-day',
   },
   {
     name: 'Read 20 Minutes',
@@ -30,6 +53,7 @@ export const STARTER_HABITS: Omit<Habit, 'id' | 'order' | 'archived' | 'createdA
     icon: 'book',
     color: 'amber',
     targetDaysPerWeek: 7,
+    timeOfDay: 'morning',
   },
   {
     name: 'Move & Exercise',
@@ -37,6 +61,7 @@ export const STARTER_HABITS: Omit<Habit, 'id' | 'order' | 'archived' | 'createdA
     icon: 'dumbbell',
     color: 'emerald',
     targetDaysPerWeek: 5,
+    timeOfDay: 'afternoon',
   },
   {
     name: 'Sleep Before 11 PM',
@@ -44,33 +69,231 @@ export const STARTER_HABITS: Omit<Habit, 'id' | 'order' | 'archived' | 'createdA
     icon: 'moon',
     color: 'indigo',
     targetDaysPerWeek: 7,
+    timeOfDay: 'night',
   },
 ];
 
-export function loadGogigiData(): GogigiData {
+const VALID_THEMES = new Set<ThemeMode>(['light', 'dark', 'system']);
+const VALID_COLOR_IDS = new Set<HabitColorId>(Object.keys(HABIT_COLORS) as HabitColorId[]);
+const VALID_ICON_IDS = new Set<HabitIconId>(HABIT_ICON_IDS);
+const VALID_TIME_OF_DAY = new Set<HabitTimeOfDay>(TIME_OF_DAY_OPTIONS.map((o) => o.id));
+const FORBIDDEN_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
+const REMINDER_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Safely resolves `localStorage`: some browsers (privacy modes, sandboxed iframes) throw a
+ * SecurityError from the property getter itself, so the lookup must live inside try/catch.
+ */
+export function getLocalStorageSafe(): Storage | undefined {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_DATA;
-    const parsed = JSON.parse(raw) as Partial<GogigiData>;
-    return {
-      version: 1,
-      habits: Array.isArray(parsed.habits) ? parsed.habits : [],
-      logs: parsed.logs && typeof parsed.logs === 'object' ? parsed.logs : {},
-      settings: {
-        ...DEFAULT_SETTINGS,
-        ...(parsed.settings ?? {}),
-      },
-    };
+    return typeof localStorage === 'undefined' ? undefined : localStorage;
   } catch {
-    return DEFAULT_DATA;
+    return undefined;
   }
 }
 
-export function saveGogigiData(data: GogigiData): void {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function sanitizeSettings(raw: unknown): AppSettings {
+  if (!isPlainObject(raw)) {
+    return { ...DEFAULT_SETTINGS };
+  }
+
+  const theme: ThemeMode =
+    typeof raw.theme === 'string' && VALID_THEMES.has(raw.theme as ThemeMode)
+      ? (raw.theme as ThemeMode)
+      : DEFAULT_SETTINGS.theme;
+
+  const weekStartsOn: 0 | 1 =
+    raw.weekStartsOn === 0 || raw.weekStartsOn === 1
+      ? raw.weekStartsOn
+      : DEFAULT_SETTINGS.weekStartsOn;
+
+  const reminderEnabled =
+    typeof raw.reminderEnabled === 'boolean'
+      ? raw.reminderEnabled
+      : DEFAULT_SETTINGS.reminderEnabled;
+
+  const reminderTime =
+    typeof raw.reminderTime === 'string' && REMINDER_TIME_RE.test(raw.reminderTime)
+      ? raw.reminderTime
+      : DEFAULT_SETTINGS.reminderTime;
+
+  return {
+    theme,
+    weekStartsOn,
+    reminderEnabled,
+    reminderTime,
+  };
+}
+
+function sanitizeHabit(raw: unknown, fallbackOrder: number): Habit | null {
+  if (!isPlainObject(raw)) return null;
+
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (!id || !name || FORBIDDEN_KEYS.has(id)) {
+    return null;
+  }
+
+  const rawDesc = typeof raw.description === 'string' ? raw.description.trim() : '';
+  const description = rawDesc.length > 0 ? rawDesc : undefined;
+
+  const icon: HabitIconId =
+    typeof raw.icon === 'string' && VALID_ICON_IDS.has(raw.icon as HabitIconId)
+      ? (raw.icon as HabitIconId)
+      : 'target';
+
+  const color: HabitColorId =
+    typeof raw.color === 'string' && VALID_COLOR_IDS.has(raw.color as HabitColorId)
+      ? (raw.color as HabitColorId)
+      : 'sky';
+
+  const targetDaysPerWeek = clampWeeklyTarget(raw.targetDaysPerWeek);
+
+  const timeOfDay: HabitTimeOfDay | undefined =
+    typeof raw.timeOfDay === 'string' && VALID_TIME_OF_DAY.has(raw.timeOfDay as HabitTimeOfDay)
+      ? (raw.timeOfDay as HabitTimeOfDay)
+      : undefined;
+
+  const order =
+    typeof raw.order === 'number' && Number.isFinite(raw.order)
+      ? Math.floor(raw.order)
+      : fallbackOrder;
+
+  const archived = typeof raw.archived === 'boolean' ? raw.archived : false;
+
+  const createdAt =
+    typeof raw.createdAt === 'string' && raw.createdAt.trim().length > 0
+      ? raw.createdAt
+      : new Date().toISOString();
+
+  const habit: Habit = {
+    id,
+    name,
+    icon,
+    color,
+    targetDaysPerWeek,
+    order,
+    archived,
+    createdAt,
+  };
+
+  if (description !== undefined) {
+    habit.description = description;
+  }
+  if (timeOfDay !== undefined) {
+    habit.timeOfDay = timeOfDay;
+  }
+
+  return habit;
+}
+
+function sanitizeLogs(raw: Record<string, unknown>, strict: boolean): HabitLogs {
+  const cleanLogs: HabitLogs = {};
+  for (const [dateKey, dayMap] of Object.entries(raw)) {
+    if (!isPlainObject(dayMap)) {
+      if (strict) {
+        throw new Error('Invalid habit logs format in GOGIGI backup file.');
+      }
+      continue;
+    }
+    if (FORBIDDEN_KEYS.has(dateKey) || !isValidDateKey(dateKey)) {
+      continue;
+    }
+
+    const cleanDay: Record<string, boolean> = {};
+    let hasEntry = false;
+    for (const [habitId, completed] of Object.entries(dayMap)) {
+      if (!FORBIDDEN_KEYS.has(habitId) && completed === true) {
+        cleanDay[habitId] = true;
+        hasEntry = true;
+      }
+    }
+    if (hasEntry) {
+      cleanLogs[dateKey] = cleanDay;
+    }
+  }
+  return cleanLogs;
+}
+
+export function loadGogigiData(): GogigiData {
+  const storage = getLocalStorageSafe();
+  if (!storage) {
+    return createDefaultData();
+  }
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    const raw = storage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultData();
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed)) return createDefaultData();
+
+    const habits: Habit[] = [];
+    const seenIds = new Set<string>();
+    if (Array.isArray(parsed.habits)) {
+      parsed.habits.forEach((entry, idx) => {
+        const sanitized = sanitizeHabit(entry, idx);
+        if (sanitized && !seenIds.has(sanitized.id)) {
+          seenIds.add(sanitized.id);
+          habits.push(sanitized);
+        }
+      });
+    }
+
+    const logs = isPlainObject(parsed.logs) ? sanitizeLogs(parsed.logs, false) : {};
+    const settings = sanitizeSettings(parsed.settings);
+
+    return {
+      version: 1,
+      habits,
+      logs,
+      settings,
+    };
+  } catch {
+    return createDefaultData();
+  }
+}
+
+export function saveGogigiData(data: GogigiData): SaveResult {
+  const storage = getLocalStorageSafe();
+  if (!storage) {
+    return { ok: false, error: 'Local storage is unavailable in this environment.' };
+  }
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return { ok: true };
   } catch (err) {
-    console.error('Failed to save GOGIGI data:', err);
+    const isQuota =
+      err instanceof Error &&
+      (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+    return {
+      ok: false,
+      error: isQuota
+        ? 'Local storage quota exceeded. Export a backup or free device storage to save changes.'
+        : 'Unable to save changes to local storage.',
+    };
+  }
+}
+
+export function clearNotifiedKeys(
+  storage: Pick<Storage, 'length' | 'key' | 'removeItem'> | undefined = getLocalStorageSafe(),
+): void {
+  if (!storage) return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k && k.startsWith(NOTIFIED_KEY_PREFIX)) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const key of keysToRemove) {
+      storage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts
   }
 }
 
@@ -81,13 +304,16 @@ export function generateId(): string {
   return `hab_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
+export function getBackupFilename(dateKey: string = getTodayKey()): string {
+  return `gogigi-backup-${dateKey}.json`;
+}
+
 export function exportGogigiJson(data: GogigiData): void {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const today = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `gogigi-backup-${today}.json`;
+  a.download = getBackupFilename();
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -95,17 +321,45 @@ export function exportGogigiJson(data: GogigiData): void {
 }
 
 export function parseGogigiImport(jsonText: string): GogigiData {
-  const parsed = JSON.parse(jsonText) as Partial<GogigiData>;
-  if (!parsed || !Array.isArray(parsed.habits) || typeof parsed.logs !== 'object') {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error('Invalid JSON syntax in GOGIGI backup file.');
+  }
+
+  if (!isPlainObject(parsed)) {
     throw new Error('Invalid GOGIGI backup file format.');
   }
+
+  if (!Array.isArray(parsed.habits) || !isPlainObject(parsed.logs)) {
+    throw new Error('Invalid GOGIGI backup file format.');
+  }
+
+  if (parsed.settings !== undefined && !isPlainObject(parsed.settings)) {
+    throw new Error('Invalid settings format in GOGIGI backup file.');
+  }
+
+  const habits: Habit[] = [];
+  const seenIds = new Set<string>();
+  for (let i = 0; i < parsed.habits.length; i++) {
+    const sanitized = sanitizeHabit(parsed.habits[i], i);
+    if (!sanitized) {
+      throw new Error('Invalid habit entry in GOGIGI backup file.');
+    }
+    if (!seenIds.has(sanitized.id)) {
+      seenIds.add(sanitized.id);
+      habits.push(sanitized);
+    }
+  }
+
+  const logs = sanitizeLogs(parsed.logs, true);
+  const settings = sanitizeSettings(parsed.settings);
+
   return {
     version: 1,
-    habits: parsed.habits,
-    logs: parsed.logs ?? {},
-    settings: {
-      ...DEFAULT_SETTINGS,
-      ...(parsed.settings ?? {}),
-    },
+    habits,
+    logs,
+    settings,
   };
 }

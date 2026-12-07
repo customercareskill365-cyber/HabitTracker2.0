@@ -1,225 +1,481 @@
-import React from 'react';
+import { useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Flame, Pencil, Plus, Sparkles } from 'lucide-react';
-import type { Habit, HabitLogs } from '../types/habit';
-import { formatHeaderDate, getTodayKey } from '../utils/dates';
-import { calculateHabitStats, HABIT_COLORS, isHabitCompleted } from '../utils/habits';
+import type { Habit, HabitFilter, HabitLogs } from '../types/habit';
+import { formatStitchDateCompact, getWeekDays } from '../utils/dates';
+import {
+  calculateDailyMomentumStreak,
+  calculateHabitStats,
+  calculateWeeklyConsistency,
+  getHabitWeekTrail,
+  getTimeOfDayLabel,
+  HABIT_COLORS,
+  isHabitCompleted,
+} from '../utils/habits';
 import { HabitIcon } from './HabitIcon';
+import { ProgressSummaryRail } from './ProgressSummaryRail';
 import { WeekStrip } from './WeekStrip';
 
-interface TodayViewProps {
+export interface TodayViewProps {
   habits: Habit[];
   logs: HabitLogs;
   selectedDateKey: string;
+  todayKey: string;
   weekStartsOn: 0 | 1;
   onSelectDate: (dateKey: string) => void;
   onToggleHabit: (habitId: string, dateKey: string) => void;
-  onOpenNewHabit: () => void;
   onEditHabit: (habit: Habit) => void;
-  onMoveHabit: (habitId: string, direction: 'up' | 'down') => void;
+  onReorderHabit: (habitId: string, direction: 'up' | 'down') => void;
+  onOpenNewHabit: () => void;
   onLoadStarters: () => void;
 }
 
-export const TodayView: React.FC<TodayViewProps> = ({
+const FILTERS: { id: HabitFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'remaining', label: 'Remaining' },
+  { id: 'completed', label: 'Completed' },
+];
+
+export function TodayView({
   habits,
   logs,
   selectedDateKey,
+  todayKey,
   weekStartsOn,
   onSelectDate,
   onToggleHabit,
-  onOpenNewHabit,
   onEditHabit,
-  onMoveHabit,
+  onReorderHabit,
+  onOpenNewHabit,
   onLoadStarters,
-}) => {
-  const todayKey = getTodayKey();
-  const completedCount = habits.filter((h) => isHabitCompleted(logs, selectedDateKey, h.id)).length;
-  const totalCount = habits.length;
-  const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+}: TodayViewProps) {
+  const [filter, setFilter] = useState<HabitFilter>('all');
+
+  const isToday = selectedDateKey === todayKey;
+  const total = habits.length;
+  const completedHabits = habits.filter((h) => isHabitCompleted(logs, selectedDateKey, h.id));
+  const done = completedHabits.length;
+  const remaining = total - done;
+  const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+
+  const momentum = calculateDailyMomentumStreak(habits, logs, todayKey);
+  const consistency = calculateWeeklyConsistency(
+    habits,
+    logs,
+    getWeekDays(selectedDateKey, weekStartsOn),
+    todayKey,
+  );
+
+  const counts: Record<HabitFilter, number> = { all: total, remaining, completed: done };
+  const visibleHabits = habits.filter((h) => {
+    if (filter === 'all') return true;
+    const isDone = isHabitCompleted(logs, selectedDateKey, h.id);
+    return filter === 'completed' ? isDone : !isDone;
+  });
+  const canReorder = filter === 'all';
+
+  let remainingCopy: string;
+  if (total === 0) {
+    remainingCopy = 'Add your first habit to start a streak.';
+  } else if (remaining === 0) {
+    remainingCopy = isToday
+      ? 'All habits complete today.'
+      : `All habits complete on ${formatStitchDateCompact(selectedDateKey)}.`;
+  } else {
+    const n = `${remaining} ${remaining === 1 ? 'habit' : 'habits'} left`;
+    remainingCopy = isToday ? n : `${n} on ${formatStitchDateCompact(selectedDateKey)}`;
+  }
 
   return (
-    <div className="space-y-4">
-      {/* Week Strip */}
-      <WeekStrip
-        selectedDateKey={selectedDateKey}
-        onSelectDate={onSelectDate}
-        habits={habits}
-        logs={logs}
-        weekStartsOn={weekStartsOn}
-      />
-
-      {/* Daily Progress Card */}
-      {totalCount > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs">
-          <div className="flex items-center justify-between mb-2.5">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                {formatHeaderDate(selectedDateKey, todayKey)} Progress
-              </p>
-              <p className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                {completedCount === totalCount
-                  ? 'All targets hit!'
-                  : completedCount === 0
-                  ? 'Ready to start?'
-                  : `${completedCount} of ${totalCount} completed`}
-              </p>
+    <div className="flex flex-col gap-gutter-md md:gap-gutter-lg">
+      {/* Hero Streak Momentum Banner + 7-Day Strip */}
+      <section
+        aria-label="Streak momentum"
+        data-testid="hero-streak-banner"
+        className="rounded-card bg-surface-container border border-outline-variant p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md lg:grid lg:grid-cols-12 lg:items-center lg:gap-gutter-lg"
+      >
+        <div className="lg:col-span-5 flex flex-col gap-gutter-xs">
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <div className="flex items-center gap-gutter-sm min-w-0">
+              <Flame
+                className="w-6 h-6 md:w-7 md:h-7 shrink-0 text-secondary fill-current"
+                aria-hidden="true"
+              />
+              <span
+                data-testid="hero-streak-value"
+                className="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface tabular-nums"
+              >
+                {momentum}-DAY STREAK
+              </span>
             </div>
-            <div className="text-right">
-              <span className="text-2xl font-mono-num font-bold text-emerald-600 dark:text-emerald-400">
-                {progressPct}%
+            <div className="md:hidden flex items-center gap-gutter-sm shrink-0">
+              <span
+                data-testid="daily-progress-ratio"
+                className="font-mono text-mono-md text-on-surface-variant tabular-nums"
+              >
+                {done} / {total}
+              </span>
+              <span
+                data-testid="daily-progress-percent"
+                className="font-mono text-mono-md text-primary tabular-nums"
+              >
+                {pct}%
               </span>
             </div>
           </div>
-          <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <p className="font-body text-body-md text-on-surface-variant text-balance">
+            {isToday && remaining > 0 ? 'Keep your daily chain alive. ' : ''}
+            <span data-testid="hero-remaining-text" className="text-primary">
+              {remainingCopy}
+            </span>
+            {isToday && remaining > 0 ? ' before midnight reset.' : ''}
+          </p>
+
+          {/* Mobile linear progress */}
+          <div
+            data-testid="progress-linear-bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            aria-label="Daily progress"
+            className="md:hidden mt-gutter-xs w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden border border-outline-variant"
+          >
             <div
-              className="h-full bg-emerald-500 rounded-full transition-all duration-300 ease-out"
-              style={{ width: `${progressPct}%` }}
+              className="h-full bg-primary-container transition-[width] duration-progress-fill ease-progress-fill"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="lg:col-span-7">
+          <WeekStrip
+            selectedDateKey={selectedDateKey}
+            todayKey={todayKey}
+            weekStartsOn={weekStartsOn}
+            habits={habits}
+            logs={logs}
+            onSelectDate={onSelectDate}
+            summary={
+              total > 0 ? (
+                <span
+                  data-testid="weekly-consistency"
+                  className="font-mono text-mono-md text-secondary tabular-nums"
+                >
+                  {consistency.completed} / {consistency.target} CHECK-INS ({consistency.percentage}%)
+                </span>
+              ) : null
+            }
+          />
+        </div>
+      </section>
+
+      {total === 0 ? (
+        <EmptyState onOpenNewHabit={onOpenNewHabit} onLoadStarters={onLoadStarters} />
+      ) : (
+        <div className="flex flex-col gap-gutter-md md:grid md:grid-cols-12 md:gap-gutter-lg md:items-start">
+          {/* Habits Checklist */}
+          <section
+            aria-label={isToday ? "Today's habits" : 'Habits for selected day'}
+            className="md:col-span-7 lg:col-span-8 flex flex-col gap-gutter-md"
+          >
+            <div className="flex items-center justify-between gap-gutter-md">
+              <div
+                role="group"
+                aria-label="Filter habits"
+                className="flex items-center gap-gutter-xs md:gap-gutter-sm overflow-x-auto no-scrollbar -mx-gutter-xs px-gutter-xs py-0.5"
+              >
+                {FILTERS.map((f) => {
+                  const active = filter === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      data-testid={`filter-${f.id}`}
+                      aria-pressed={active}
+                      onClick={() => setFilter(f.id)}
+                      className={`shrink-0 inline-flex items-center px-gutter-md py-gutter-xs rounded-full border font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
+                        active
+                          ? 'bg-primary-container text-on-primary-container border-primary'
+                          : 'bg-surface-container-high text-on-surface-variant border-outline-variant hover:border-primary hover:text-primary'
+                      }`}
+                    >
+                      {f.label} (<span className="font-mono tabular-nums">{counts[f.id]}</span>)
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="hidden lg:inline font-label text-label-sm text-outline shrink-0">
+                Click any habit to check in
+              </span>
+            </div>
+
+            {visibleHabits.length === 0 ? (
+              <div
+                data-testid="filter-empty-state"
+                className="rounded-card bg-surface-container border border-dashed border-outline-variant p-gutter-lg text-center font-body text-body-md text-on-surface-variant"
+              >
+                {filter === 'remaining'
+                  ? 'Nothing remaining. Every habit is checked in for this day.'
+                  : 'No check-ins yet for this day. Tap a habit to check in.'}
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-gutter-sm">
+                {visibleHabits.map((habit) => {
+                  const fullIdx = habits.findIndex((h) => h.id === habit.id);
+                  return (
+                    <HabitCard
+                      key={habit.id}
+                      habit={habit}
+                      logs={logs}
+                      selectedDateKey={selectedDateKey}
+                      todayKey={todayKey}
+                      weekStartsOn={weekStartsOn}
+                      canReorder={canReorder}
+                      isFirst={fullIdx === 0}
+                      isLast={fullIdx === habits.length - 1}
+                      onToggle={() => onToggleHabit(habit.id, selectedDateKey)}
+                      onEdit={() => onEditHabit(habit)}
+                      onReorder={(dir) => onReorderHabit(habit.id, dir)}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          {/* Right Summary Rail (Tablet + Desktop) */}
+          <div className="hidden md:block md:col-span-5 lg:col-span-4">
+            <ProgressSummaryRail
+              habits={habits}
+              logs={logs}
+              selectedDateKey={selectedDateKey}
+              todayKey={todayKey}
+              weekStartsOn={weekStartsOn}
             />
           </div>
         </div>
       )}
-
-      {/* Habits List or Empty State */}
-      {totalCount === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-4">
-            <Sparkles className="w-7 h-7" />
-          </div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            Create your first Target Habit
-          </h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs mx-auto">
-            Build daily momentum with GOGIGI. Add habits you want to check off every day.
-          </p>
-          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenNewHabit}
-              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              New Target Habit
-            </button>
-            <button
-              type="button"
-              onClick={onLoadStarters}
-              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm transition-colors cursor-pointer"
-            >
-              Load Starter Habits
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {habits.map((habit, index) => {
-            const done = isHabitCompleted(logs, selectedDateKey, habit.id);
-            const theme = HABIT_COLORS[habit.color] ?? HABIT_COLORS.emerald;
-            const stats = calculateHabitStats(habit, logs, weekStartsOn, todayKey);
-            const target = habit.targetDaysPerWeek || 7;
-            const weeklyHit = stats.weeklyCompletions >= target;
-
-            return (
-              <div
-                key={habit.id}
-                className={`group bg-white dark:bg-slate-900 rounded-2xl border transition-all duration-200 p-3.5 flex items-center gap-3.5 shadow-xs ${
-                  done
-                    ? 'border-emerald-500/35 dark:border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/15'
-                    : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                {/* Check / Uncheck Button */}
-                <button
-                  type="button"
-                  onClick={() => onToggleHabit(habit.id, selectedDateKey)}
-                  aria-label={done ? `Uncheck ${habit.name}` : `Check ${habit.name}`}
-                  className={`shrink-0 w-11 h-11 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-                    done
-                      ? `${theme.solid} animate-check-pop shadow-sm`
-                      : 'bg-slate-100 dark:bg-slate-800 text-transparent hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  <Check className={`w-5 h-5 stroke-[2.75] ${done ? 'opacity-100' : 'opacity-0'}`} />
-                </button>
-
-                {/* Habit Info */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg shrink-0 ${theme.bgSoft} ${theme.text}`}>
-                      <HabitIcon icon={habit.icon} className="w-3.5 h-3.5" />
-                    </span>
-                    <h3
-                      className={`font-semibold text-[15px] truncate transition-colors ${
-                        done
-                          ? 'text-slate-500 dark:text-slate-400 line-through decoration-slate-400/60'
-                          : 'text-slate-900 dark:text-white'
-                      }`}
-                    >
-                      {habit.name}
-                    </h3>
-                  </div>
-
-                  {habit.description && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5 pl-8">
-                      {habit.description}
-                    </p>
-                  )}
-
-                  <div className="flex items-center gap-2.5 mt-1.5 pl-8">
-                    {stats.currentStreak > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-mono-num font-semibold text-orange-600 dark:text-orange-400">
-                        <Flame className="w-3 h-3 fill-current" />
-                        {stats.currentStreak}d
-                      </span>
-                    )}
-                    <span
-                      className={`text-[11px] font-mono-num font-medium px-1.5 py-0.5 rounded-md ${
-                        weeklyHit
-                          ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {stats.weeklyCompletions}/{target} wk
-                    </span>
-                  </div>
-                </div>
-
-                {/* Actions: Reorder + Edit */}
-                <div className="flex items-center gap-0.5 shrink-0">
-                  {habits.length > 1 && (
-                    <div className="flex flex-col sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                      <button
-                        type="button"
-                        disabled={index === 0}
-                        onClick={() => onMoveHabit(habit.id, 'up')}
-                        aria-label={`Move ${habit.name} up`}
-                        className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={index === habits.length - 1}
-                        onClick={() => onMoveHabit(habit.id, 'down')}
-                        aria-label={`Move ${habit.name} down`}
-                        className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onEditHabit(habit)}
-                    aria-label={`Edit ${habit.name}`}
-                    className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
-};
+}
+
+interface HabitCardProps {
+  habit: Habit;
+  logs: HabitLogs;
+  selectedDateKey: string;
+  todayKey: string;
+  weekStartsOn: 0 | 1;
+  canReorder: boolean;
+  isFirst: boolean;
+  isLast: boolean;
+  onToggle: () => void;
+  onEdit: () => void;
+  onReorder: (direction: 'up' | 'down') => void;
+}
+
+function HabitCard({
+  habit,
+  logs,
+  selectedDateKey,
+  todayKey,
+  weekStartsOn,
+  canReorder,
+  isFirst,
+  isLast,
+  onToggle,
+  onEdit,
+  onReorder,
+}: HabitCardProps) {
+  const done = isHabitCompleted(logs, selectedDateKey, habit.id);
+  const theme = HABIT_COLORS[habit.color] ?? HABIT_COLORS.sky;
+  const stats = calculateHabitStats(habit, logs, weekStartsOn, todayKey, selectedDateKey);
+  const trail = getHabitWeekTrail(habit.id, logs, selectedDateKey);
+
+  const btnBase =
+    'rounded-control text-on-surface-variant hover:text-primary hover:bg-surface-container-highest disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer';
+  const iconBtn = `w-8 h-8 ${btnBase}`;
+  const reorderBtn = `w-8 h-6 ${btnBase}`;
+
+  return (
+    <li
+      data-testid={`habit-card-${habit.id}`}
+      className={`group rounded-card border flex items-stretch transition-colors duration-state-change ease-state-change ${
+        done
+          ? 'bg-surface-container-high border-primary-container hover:bg-surface-bright'
+          : 'bg-surface-container border-outline-variant hover:border-primary hover:bg-surface-container-high'
+      }`}
+    >
+      <button
+        type="button"
+        data-testid={`habit-toggle-${habit.id}`}
+        aria-pressed={done}
+        aria-label={`${done ? 'Undo check-in for' : 'Check in'} ${habit.name}`}
+        onClick={onToggle}
+        className="flex-1 min-w-0 flex items-center justify-between gap-gutter-sm md:gap-gutter-md p-gutter-md pr-gutter-xs text-left rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+      >
+        <span className="flex items-center gap-gutter-sm md:gap-gutter-md min-w-0">
+          <span
+            className={`w-8 h-8 md:w-9 md:h-9 shrink-0 rounded-control border flex items-center justify-center transition-colors duration-state-change ease-state-change ${
+              done
+                ? 'bg-primary-container text-on-primary-container border-primary animate-check-pop'
+                : 'bg-surface-container-lowest text-outline border-outline-variant'
+            }`}
+            aria-hidden="true"
+          >
+            {done ? (
+              <Check className="w-[18px] h-[18px] stroke-[3]" />
+            ) : (
+              <span className="w-3.5 h-3.5 rounded-full border-2 border-current" />
+            )}
+          </span>
+
+          <span className="flex flex-col gap-gutter-xs min-w-0">
+            <span className="flex items-center gap-gutter-sm min-w-0">
+              <span
+                className={`w-5 h-5 shrink-0 rounded-sm flex items-center justify-center ${theme.bgSoft} ${theme.text}`}
+                aria-hidden="true"
+              >
+                <HabitIcon icon={habit.icon} className="w-3 h-3" />
+              </span>
+              <span className="font-title text-title-md text-on-surface truncate">{habit.name}</span>
+            </span>
+            {habit.description && (
+              <span className="font-body text-body-md text-on-surface-variant truncate">
+                {habit.description}
+              </span>
+            )}
+            <span className="flex items-center gap-gutter-sm flex-wrap">
+              <span className="font-label text-label-sm text-on-surface-variant">
+                {getTimeOfDayLabel(habit.timeOfDay)}
+              </span>
+              <span className="text-on-surface-variant" aria-hidden="true">
+                •
+              </span>
+              <span className="font-mono text-mono-md text-secondary tabular-nums">
+                {stats.currentStreak}d streak
+              </span>
+              <span className="text-on-surface-variant" aria-hidden="true">
+                •
+              </span>
+              <span className="font-mono text-mono-md text-on-surface-variant tabular-nums">
+                {stats.weeklyCompletions}/{habit.targetDaysPerWeek} wk
+              </span>
+            </span>
+          </span>
+        </span>
+
+        <span className="flex items-center gap-gutter-md shrink-0">
+          <span
+            data-testid={`habit-trail-${habit.id}`}
+            className="flex items-center gap-1"
+            role="img"
+            aria-label={`Last 7 days: ${trail.filter((d) => d.completed).length} of 7 checked in`}
+          >
+            {trail.map((d) => (
+              <span
+                key={d.dateKey}
+                className={`w-2 h-2 md:w-2.5 md:h-2.5 rounded-full ${
+                  d.completed
+                    ? d.isEndDay
+                      ? 'bg-secondary-container'
+                      : 'bg-primary-container'
+                    : `bg-surface-container-lowest border ${d.isEndDay ? 'border-primary' : 'border-outline-variant'}`
+                }`}
+              />
+            ))}
+          </span>{' '}
+          <span
+            className={`hidden lg:inline font-label text-label-md px-gutter-sm py-gutter-xs rounded-control border ${
+              done
+                ? 'bg-surface-container-lowest text-secondary border-neon-cobalt'
+                : 'bg-surface-container-high text-primary border-outline-variant'
+            }`}
+          >
+            {done ? 'Done' : 'Check in'}
+          </span>
+        </span>
+      </button>
+
+      <div className="flex items-center gap-0.5 pr-gutter-sm shrink-0">
+        {canReorder && (
+          <div className="flex flex-col md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity duration-state-change">
+            <button
+              type="button"
+              data-testid={`habit-up-${habit.id}`}
+              aria-label={`Move ${habit.name} up`}
+              disabled={isFirst}
+              onClick={() => onReorder('up')}
+              className={reorderBtn}
+            >
+              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              data-testid={`habit-down-${habit.id}`}
+              aria-label={`Move ${habit.name} down`}
+              disabled={isLast}
+              onClick={() => onReorder('down')}
+              className={reorderBtn}
+            >
+              <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          data-testid={`habit-edit-${habit.id}`}
+          aria-label={`Edit ${habit.name}`}
+          onClick={onEdit}
+          className={iconBtn}
+        >
+          <Pencil className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function EmptyState({
+  onOpenNewHabit,
+  onLoadStarters,
+}: {
+  onOpenNewHabit: () => void;
+  onLoadStarters: () => void;
+}) {
+  return (
+    <section
+      data-testid="today-empty-state"
+      className="rounded-card bg-surface-container border border-dashed border-outline-variant p-gutter-lg md:p-section flex flex-col items-center text-center gap-gutter-md"
+    >
+      <div className="w-12 h-12 rounded-card bg-surface-container-high border border-primary-container text-primary flex items-center justify-center">
+        <Sparkles className="w-6 h-6" aria-hidden="true" />
+      </div>
+      <div className="flex flex-col gap-gutter-xs max-w-sm">
+        <h2 className="font-headline text-headline-md text-on-surface">Create your first habit</h2>
+        <p className="font-body text-body-md text-on-surface-variant">
+          Build visible momentum. Add a habit you want to check in on every day, or start with a
+          proven starter set.
+        </p>
+      </div>
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm w-full sm:w-auto">
+        <button
+          type="button"
+          data-testid="empty-new-habit-btn"
+          onClick={onOpenNewHabit}
+          className="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-control bg-primary-container text-on-primary-container border border-primary hover:bg-primary hover:text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          New Habit
+        </button>
+        <button
+          type="button"
+          data-testid="load-starters-btn"
+          onClick={onLoadStarters}
+          className="inline-flex items-center justify-center px-gutter-lg py-gutter-sm rounded-control bg-surface-container-high text-on-surface-variant border border-outline-variant hover:border-primary hover:text-primary font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+        >
+          Load Starter Habits
+        </button>
+      </div>
+    </section>
+  );
+}

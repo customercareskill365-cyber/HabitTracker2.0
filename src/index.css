@@ -2,22 +2,297 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-@layer base {
-  :root {
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  }
+/* ==========================================================================
+   GOGIGI Cyber Cobalt Design System Tokens
+   - :root  = Arctic Cobalt Light
+   - .dark  = Cyber Cobalt Dark (exact 37 Stitch tokens; default on fresh install)
+   ========================================================================== */
+:root {
+  --g-surface-container-lowest: #E6EFFA;
+  --g-surface: #F3F7FC;
+  --g-background: #F3F7FC;
+  --g-surface-dim: #F3F7FC;
+  --g-surface-container-low: #ECF2FA;
+  --g-surface-container: #FFFFFF;
+  --g-surface-container-high: #E4EEF9;
+  --g-surface-container-highest: #D4E4F7;
+  --g-surface-bright: #D9E8F8;
 
+  --g-on-surface: #091424;
+  --g-on-background: #091424;
+  --g-on-surface-variant: #3B4C63;
+  --g-outline: #5B6E87;
+  --g-outline-variant: #B8C7DA;
+  --g-surface-variant: #B8C7DA;
+
+  --g-primary: #00668A;
+  --g-on-primary: #FFFFFF;
+  --g-primary-container: #0369A1;
+  --g-on-primary-container: #FFFFFF;
+
+  --g-secondary: #00616D;
+  --g-on-secondary: #FFFFFF;
+  --g-secondary-container: #0891B2;
+  --g-on-secondary-container: #FFFFFF;
+
+  --g-tertiary: #0369A1;
+  --g-on-tertiary: #FFFFFF;
+  --g-tertiary-container: #0EA5E9;
+  --g-on-tertiary-container: #002C44;
+
+  --g-neon-cobalt: #0284C7;
+  --g-neon-sky: #0080C9;
+  --g-neon-ice: #0C4A6E;
+
+  --g-error: #BA1A1A;
+  --g-on-error: #FFFFFF;
+  --g-error-container: #FFDAD6;
+  --g-on-error-container: #690005;
+
+  --g-inverse-surface: #152030;
+  --g-inverse-on-surface: #D8E3FA;
+  --g-inverse-primary: #8ED5FF;
+}
+
+.dark {
+  --g-surface-container-lowest: #040E1E;
+  --g-surface: #091424;
+  --g-background: #091424;
+  --g-surface-dim: #091424;
+  --g-surface-container-low: #111C2C;
+  --g-surface-container: #152030;
+  --g-surface-container-high: #202A3B;
+  --g-surface-container-highest: #2B3547;
+  --g-surface-bright: #2F3A4B;
+
+  --g-on-surface: #D8E3FA;
+  --g-on-background: #D8E3FA;
+  --g-on-surface-variant: #BDC8D1;
+  --g-outline: #87929A;
+  --g-outline-variant: #3E484F;
+  --g-surface-variant: #3E484F;
+
+  --g-primary: #8ED5FF;
+  --g-on-primary: #00354A;
+  --g-primary-container: #38BDF8;
+  --g-on-primary-container: #004965;
+
+  --g-secondary: #BDF4FF;
+  --g-on-secondary: #00363D;
+  --g-secondary-container: #00E3FD;
+  --g-on-secondary-container: #00616D;
+
+  --g-tertiary: #A1D2FF;
+  --g-on-tertiary: #003351;
+  --g-tertiary-container: #5CB9FF;
+  --g-on-tertiary-container: #00486F;
+
+  --g-neon-cobalt: #0284C7;
+  --g-neon-sky: #00A3FF;
+  --g-neon-ice: #E0F2FE;
+
+  --g-error: #FFB4AB;
+  --g-on-error: #690005;
+  --g-error-container: #93000A;
+  --g-on-error-container: #FFDAD6;
+
+  --g-inverse-surface: #D8E3FA;
+  --g-inverse-on-surface: #263142;
+  --g-inverse-primary: #00668A;
+}
+
+/* Inline runtime CSS-variable bindings so opacity modifiers (e.g. bg-surface-container-lowest/80)
+   resolve dynamically in both light and dark modes via color-mix(). */
+@theme inline {
+  --color-surface-container-lowest: var(--g-surface-container-lowest);
+  --color-surface: var(--g-surface);
+  --color-background: var(--g-background);
+  --color-surface-dim: var(--g-surface-dim);
+  --color-surface-container-low: var(--g-surface-container-low);
+  --color-surface-container: var(--g-surface-container);
+  --color-surface-container-high: var(--g-surface-container-high);
+  --color-surface-container-highest: var(--g-surface-container-highest);
+  --color-surface-bright: var(--g-surface-bright);
+
+  --color-on-surface: var(--g-on-surface);
+  --color-on-background: var(--g-on-background);
+  --color-on-surface-variant: var(--g-on-surface-variant);
+  --color-outline: var(--g-outline);
+  --color-outline-variant: var(--g-outline-variant);
+  --color-surface-variant: var(--g-surface-variant);
+
+  --color-primary: var(--g-primary);
+  --color-on-primary: var(--g-on-primary);
+  --color-primary-container: var(--g-primary-container);
+  --color-on-primary-container: var(--g-on-primary-container);
+
+  --color-secondary: var(--g-secondary);
+  --color-on-secondary: var(--g-on-secondary);
+  --color-secondary-container: var(--g-secondary-container);
+  --color-on-secondary-container: var(--g-on-secondary-container);
+
+  --color-tertiary: var(--g-tertiary);
+  --color-on-tertiary: var(--g-on-tertiary);
+  --color-tertiary-container: var(--g-tertiary-container);
+  --color-on-tertiary-container: var(--g-on-tertiary-container);
+
+  --color-neon-cobalt: var(--g-neon-cobalt);
+  --color-neon-sky: var(--g-neon-sky);
+  --color-neon-ice: var(--g-neon-ice);
+
+  --color-error: var(--g-error);
+  --color-on-error: var(--g-on-error);
+  --color-error-container: var(--g-error-container);
+  --color-on-error-container: var(--g-on-error-container);
+
+  --color-inverse-surface: var(--g-inverse-surface);
+  --color-inverse-on-surface: var(--g-inverse-on-surface);
+  --color-inverse-primary: var(--g-inverse-primary);
+}
+
+/* Static Tri-Family Typography, Scale, Spacing, Sharp Modular Radii & Motion Tokens */
+@theme {
+  /* Font Families */
+  --font-sans: "Commissioner", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-headline: "Barlow Condensed", "Arial Narrow", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-title: "Commissioner", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Commissioner", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-label: "Commissioner", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Fragment Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono--font-feature-settings: "tnum" 1;
+
+  /* 14 Composite Typography Scale Tokens */
+  --text-display-lg: 48px;
+  --text-display-lg--line-height: 52px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 700;
+
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 36px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 700;
+
+  --text-headline-lg: 36px;
+  --text-headline-lg--line-height: 40px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 700;
+
+  --text-headline-lg-mobile: 28px;
+  --text-headline-lg-mobile--line-height: 32px;
+  --text-headline-lg-mobile--letter-spacing: 0px;
+  --text-headline-lg-mobile--font-weight: 700;
+
+  --text-headline-md: 24px;
+  --text-headline-md--line-height: 28px;
+  --text-headline-md--letter-spacing: 0px;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 24px;
+  --text-title-lg--letter-spacing: 0px;
+  --text-title-lg--font-weight: 600;
+
+  --text-title-md: 16px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--letter-spacing: 0px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.2px;
+  --text-label-md--font-weight: 600;
+
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.3px;
+  --text-label-sm--font-weight: 500;
+
+  --text-mono-lg: 24px;
+  --text-mono-lg--line-height: 28px;
+  --text-mono-lg--letter-spacing: -0.5px;
+  --text-mono-lg--font-weight: 400;
+
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 18px;
+  --text-mono-md--letter-spacing: 0px;
+  --text-mono-md--font-weight: 400;
+
+  /* 7 Spacing Gutters */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 40px;
+  --spacing-page-margin: 24px;
+
+  /* Sharp Modular Radii */
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-control: 6px;
+  --radius-md: 8px;
+  --radius-card: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* Motion Presets */
+  --transition-duration-state-change: 120ms;
+  --transition-duration-progress-fill: 280ms;
+  --transition-duration-surface-enter: 220ms;
+
+  --transition-delay-state-change: 0ms;
+  --transition-delay-progress-fill: 0ms;
+  --transition-delay-surface-enter: 0ms;
+
+  --ease-state-change: ease-out;
+  --ease-progress-fill: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
   html {
-    font-family: var(--font-sans);
+    font-family: var(--font-body);
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200;
+    @apply bg-surface-container-lowest text-on-surface font-body antialiased;
+  }
+
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 }
 
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Lightweight baseline compatibility helpers for unmodified M2/M3 views */
 .font-mono-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -25,10 +300,10 @@
 
 @keyframes check-pop {
   0% {
-    transform: scale(0.8);
+    transform: scale(0.85);
   }
-  50% {
-    transform: scale(1.16);
+  55% {
+    transform: scale(1.12);
   }
   100% {
     transform: scale(1);
@@ -36,7 +311,7 @@
 }
 
 .animate-check-pop {
-  animation: check-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: check-pop 220ms cubic-bezier(0.2, 0, 0, 1) forwards;
 }
 
 @keyframes fade-slide-up {
@@ -51,10 +326,22 @@
 }
 
 .animate-fade-slide-up {
-  animation: fade-slide-up 0.22s ease-out forwards;
+  animation: fade-slide-up 220ms cubic-bezier(0.2, 0, 0, 1) forwards;
 }
 
-/* Safe area padding for iOS PWA standalone mode */
-.pb-safe {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,127 +1,163 @@
-import React from 'react';
+import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Habit, HabitLogs } from '../types/habit';
-import { addDays, getTodayKey, getWeekDays, isFutureDate, parseDateKey } from '../utils/dates';
+import {
+  addDays,
+  getWeekDays,
+  getWeekdayAbbrev1,
+  getWeekdayAbbrev3,
+  isFutureDate,
+  parseDateKey,
+} from '../utils/dates';
 import { isHabitCompleted } from '../utils/habits';
 
-interface WeekStripProps {
+export interface WeekStripProps {
   selectedDateKey: string;
-  onSelectDate: (dateKey: string) => void;
+  todayKey: string;
+  weekStartsOn: 0 | 1;
   habits: Habit[];
   logs: HabitLogs;
-  weekStartsOn: 0 | 1;
+  onSelectDate: (dateKey: string) => void;
+  /** Optional Desktop summary (e.g. weekly check-in ratio) shown in place of the date range. */
+  summary?: ReactNode;
 }
 
-export const WeekStrip: React.FC<WeekStripProps> = ({
+const RANGE_FORMAT: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
+
+/**
+ * Cyber Cobalt 7-day consistency strip. Each tile is a real button: tap any past day or today
+ * to view and edit that day's check-ins. Dots: cyan = every habit done, sky = partial, hollow = none.
+ */
+export function WeekStrip({
   selectedDateKey,
-  onSelectDate,
+  todayKey,
+  weekStartsOn,
   habits,
   logs,
-  weekStartsOn,
-}) => {
-  const todayKey = getTodayKey();
+  onSelectDate,
+  summary,
+}: WeekStripProps) {
   const weekDays = getWeekDays(selectedDateKey, weekStartsOn);
+  const abbrev3 = getWeekdayAbbrev3(weekStartsOn);
+  const abbrev1 = getWeekdayAbbrev1(weekStartsOn);
+  const isCurrentWeek = weekDays.includes(todayKey);
 
-  const handlePrevWeek = () => {
-    onSelectDate(addDays(selectedDateKey, -7));
-  };
-
-  const handleNextWeek = () => {
+  const goPrevWeek = () => onSelectDate(addDays(selectedDateKey, -7));
+  const goNextWeek = () => {
     const candidate = addDays(selectedDateKey, 7);
     onSelectDate(candidate > todayKey ? todayKey : candidate);
   };
 
-  const isCurrentWeek = weekDays.includes(todayKey);
+  const rangeLabel = `${parseDateKey(weekDays[0]).toLocaleDateString(undefined, RANGE_FORMAT)} – ${parseDateKey(
+    weekDays[6],
+  ).toLocaleDateString(undefined, RANGE_FORMAT)}`;
+
+  const navBtn =
+    'w-8 h-8 shrink-0 rounded-control bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer';
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3 shadow-xs">
-      <div className="flex items-center justify-between mb-2 px-1">
-        <button
-          type="button"
-          onClick={handlePrevWeek}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          aria-label="Previous week"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            {parseDateKey(weekDays[0]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-            {' – '}
-            {parseDateKey(weekDays[6]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+    <div data-testid="week-strip" className="flex flex-col gap-gutter-sm">
+      <div className="flex items-center justify-between gap-gutter-sm">
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          <span className="font-label text-label-md text-on-surface-variant truncate">
+            This Week&apos;s Consistency
           </span>
           {selectedDateKey !== todayKey && (
             <button
               type="button"
+              data-testid="week-today-btn"
               onClick={() => onSelectDate(todayKey)}
-              className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition-colors cursor-pointer"
+              className="shrink-0 px-gutter-sm py-0.5 rounded-full bg-surface-container-high border border-primary-container text-primary font-label text-label-sm hover:bg-primary-container hover:text-on-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
             >
               Today
             </button>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={handleNextWeek}
-          disabled={isCurrentWeek}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-          aria-label="Next week"
-        >
-          <ChevronRight className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-gutter-xs shrink-0">
+          {summary && <span className="hidden lg:inline mr-gutter-xs">{summary}</span>}
+          <span
+            className={`hidden sm:inline font-mono text-mono-md text-outline mr-gutter-xs ${summary ? 'lg:hidden' : ''}`}
+          >
+            {rangeLabel}
+          </span>
+          <button
+            type="button"
+            data-testid="week-prev-btn"
+            aria-label="Previous week"
+            onClick={goPrevWeek}
+            className={navBtn}
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            data-testid="week-next-btn"
+            aria-label="Next week"
+            onClick={goNextWeek}
+            disabled={isCurrentWeek}
+            className={navBtn}
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1">
-        {weekDays.map((dayKey) => {
-          const dt = parseDateKey(dayKey);
-          const weekdayLabel = dt.toLocaleDateString(undefined, { weekday: 'narrow' });
-          const dayNum = dt.getDate();
-          const isSelected = dayKey === selectedDateKey;
-          const isToday = dayKey === todayKey;
+      <div className="grid grid-cols-7 gap-gutter-xs md:gap-gutter-sm">
+        {weekDays.map((dayKey, idx) => {
           const future = isFutureDate(dayKey, todayKey);
+          const selected = dayKey === selectedDateKey;
+          const isToday = dayKey === todayKey;
+          const doneCount = habits.filter((h) => isHabitCompleted(logs, dayKey, h.id)).length;
+          const total = habits.length;
+          const allDone = total > 0 && doneCount === total;
+          const partial = doneCount > 0 && !allDone;
 
-          const completedCount = habits.filter((h) => isHabitCompleted(logs, dayKey, h.id)).length;
-          const totalCount = habits.length;
-          const allDone = totalCount > 0 && completedCount === totalCount;
-          const someDone = completedCount > 0 && completedCount < totalCount;
+          const dotClass = allDone
+            ? 'bg-secondary-container'
+            : partial
+              ? 'bg-primary-container'
+              : `bg-surface-container-lowest border ${isToday ? 'border-primary' : 'border-outline-variant'}`;
+
+          const tileClass = selected
+            ? 'bg-surface-container-highest border-secondary'
+            : future
+              ? 'bg-surface-container-low border-outline-variant opacity-40'
+              : 'bg-surface-container-high border-neon-cobalt hover:border-primary hover:bg-surface-bright';
+
+          const dateLabel = parseDateKey(dayKey).toLocaleDateString(undefined, {
+            weekday: 'long',
+            month: 'long',
+            day: 'numeric',
+          });
+          const status = total === 0 ? '' : `, ${doneCount} of ${total} done`;
 
           return (
             <button
               key={dayKey}
               type="button"
+              data-testid={`week-day-${dayKey}`}
+              aria-pressed={selected}
+              aria-label={`${dateLabel}${isToday ? ' (today)' : ''}${status}`}
               disabled={future}
               onClick={() => onSelectDate(dayKey)}
-              className={`flex flex-col items-center py-2 rounded-xl transition-all cursor-pointer ${
-                future
-                  ? 'opacity-35 pointer-events-none'
-                  : isSelected
-                  ? 'bg-slate-900 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-sm'
-                  : isToday
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
+              className={`rounded-control border py-gutter-xs md:py-gutter-sm flex flex-col items-center gap-1 transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary disabled:pointer-events-none cursor-pointer ${tileClass}`}
             >
-              <span className="text-[10px] font-semibold uppercase opacity-75">{weekdayLabel}</span>
-              <span className="text-sm font-mono-num font-bold mt-0.5">{dayNum}</span>
               <span
-                className={`mt-1 w-1.5 h-1.5 rounded-full ${
-                  allDone
-                    ? isSelected
-                      ? 'bg-emerald-400 dark:bg-slate-950'
-                      : 'bg-emerald-500'
-                    : someDone
-                    ? isSelected
-                      ? 'bg-amber-300 dark:bg-slate-950/60'
-                      : 'bg-amber-400'
-                    : 'bg-transparent'
-                }`}
-              />
+                className={`font-label text-label-sm ${selected ? 'text-secondary' : 'text-on-surface-variant'}`}
+              >
+                <span className="md:hidden">{abbrev1[idx]}</span>
+                <span className="hidden md:inline">{abbrev3[idx]}</span>
+              </span>
+              <span
+                className={`font-mono text-mono-md ${selected ? 'text-on-surface' : isToday ? 'text-primary' : 'text-on-surface-variant'}`}
+              >
+                {parseDateKey(dayKey).getDate()}
+              </span>
+              <span className={`w-2 h-2 md:w-2.5 md:h-2.5 rounded-full ${dotClass}`} aria-hidden="true" />
             </button>
           );
         })}
       </div>
     </div>
   );
-};
+}
