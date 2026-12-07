@@ -31,6 +31,7 @@ export function HabitModal({
   onDelete,
 }: HabitModalProps) {
   const [name, setName] = useState(editingHabit?.name ?? '');
+  const [description, setDescription] = useState(editingHabit?.description ?? '');
   const [timeOfDay, setTimeOfDay] = useState<HabitTimeOfDay>(
     editingHabit?.timeOfDay ?? defaultTimeOfDay,
   );
@@ -69,7 +70,7 @@ export function HabitModal({
     if (!trimmed) return;
     onSave({
       name: trimmed,
-      description: editingHabit?.description,
+      description: description.trim() || undefined,
       icon: editingHabit?.icon ?? 'target',
       color: editingHabit?.color ?? 'sky',
       targetDaysPerWeek,
@@ -125,6 +126,23 @@ export function HabitModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g., 20m Vocabulary Review"
+              className={inputBase}
+            />
+          </div>
+
+          {/* Optional Note / Cue */}
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="habit-desc-input" className="font-label text-label-md text-on-surface">
+              Note <span className="text-outline">(Optional)</span>
+            </label>
+            <input
+              id="habit-desc-input"
+              data-testid="habit-desc-input"
+              type="text"
+              maxLength={120}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="e.g., Right after morning coffee"
               className={inputBase}
             />
           </div>

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { ActiveTab, Habit, HabitTimeOfDay, ThemeMode } from './types/habit';
 import { getTodayKey } from './utils/dates';
-import { calculateDailyMomentumStreak } from './utils/habits';
+import { calculateDailyMomentumStreak, isHabitCompleted } from './utils/habits';
 import { exportGogigiJson } from './utils/storage';
 import { useHabitStore, type SaveHabitInput } from './hooks/useHabitStore';
 import { useTheme } from './hooks/useTheme';
@@ -14,6 +14,7 @@ import { StatsView } from './components/StatsView';
 import { RoutinesView } from './components/RoutinesView';
 import { SettingsView } from './components/SettingsView';
 import { HabitModal } from './components/HabitModal';
+import { MascotCelebration } from './components/MascotCelebration';
 
 export function App() {
   const {
@@ -27,6 +28,7 @@ export function App() {
     restoreHabit,
     deleteHabit,
     reorderHabit,
+    swapHabitOrder,
     loadStarters,
     updateSettings,
     importData,
@@ -38,6 +40,7 @@ export function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [defaultModalTime, setDefaultModalTime] = useState<HabitTimeOfDay>('morning');
+  const [celebrationId, setCelebrationId] = useState(0);
 
   const handleThemeChange = useCallback(
     (theme: ThemeMode) => {
@@ -75,6 +78,21 @@ export function App() {
   );
 
   const headerDateKey = activeTab === 'today' ? selectedDateKey : todayKey;
+
+  const handleToggleHabit = useCallback(
+    (habitId: string, dateKey: string) => {
+      const wasCompleted = isHabitCompleted(data.logs, dateKey, habitId);
+      toggleHabit(habitId, dateKey);
+      if (!wasCompleted) {
+        setCelebrationId((n) => n + 1);
+      }
+    },
+    [data.logs, toggleHabit],
+  );
+
+  const handleClearCelebration = useCallback(() => {
+    setCelebrationId(0);
+  }, []);
 
   const handleOpenNewHabit = useCallback((timeOfDay: HabitTimeOfDay = 'morning') => {
     setEditingHabit(null);
@@ -152,7 +170,7 @@ export function App() {
             todayKey={todayKey}
             weekStartsOn={data.settings.weekStartsOn}
             onSelectDate={setSelectedDateKey}
-            onToggleHabit={toggleHabit}
+            onToggleHabit={handleToggleHabit}
             onOpenNewHabit={() => handleOpenNewHabit('morning')}
             onEditHabit={handleEditHabit}
             onReorderHabit={reorderHabit}
@@ -167,7 +185,7 @@ export function App() {
             logs={data.logs}
             todayKey={todayKey}
             weekStartsOn={data.settings.weekStartsOn}
-            onToggleHabit={toggleHabit}
+            onToggleHabit={handleToggleHabit}
             onUnarchiveHabit={restoreHabit}
             onDeleteHabit={deleteHabit}
           />
@@ -179,9 +197,9 @@ export function App() {
             logs={data.logs}
             todayKey={todayKey}
             weekStartsOn={data.settings.weekStartsOn}
-            onToggleHabit={toggleHabit}
+            onToggleHabit={handleToggleHabit}
             onEditHabit={handleEditHabit}
-            onReorderHabit={reorderHabit}
+            onSwapHabits={swapHabitOrder}
             onAddInWindow={handleOpenNewHabit}
           />
         )}
@@ -189,7 +207,7 @@ export function App() {
         {activeTab === 'settings' && (
           <SettingsView
             settings={data.settings}
-            canInstallPwa={Boolean(installPromptReady(canInstallPwa))}
+            canInstallPwa={canInstallPwa}
             onInstallPwa={installPwa}
             onUpdateSettings={updateSettings}
             onExportJson={handleExportJson}
@@ -198,6 +216,8 @@ export function App() {
           />
         )}
       </AppShell>
+
+      <MascotCelebration triggerId={celebrationId} onComplete={handleClearCelebration} />
 
       <HabitModal
         key={editingHabit?.id ?? (modalOpen ? `new-${defaultModalTime}` : 'new-closed')}
@@ -211,10 +231,6 @@ export function App() {
       />
     </AppPlatformProvider>
   );
-}
-
-function installPromptReady(canInstallPwa: boolean): boolean {
-  return canInstallPwa;
 }
 
 export default App;

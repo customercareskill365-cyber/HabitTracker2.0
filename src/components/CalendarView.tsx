@@ -50,6 +50,7 @@ export function CalendarView({
   };
 
   const goToNextMonth = () => {
+    if (isCurrentMonth) return;
     if (viewMonth === 11) {
       setViewYear((y) => y + 1);
       setViewMonth(0);
@@ -65,7 +66,7 @@ export function CalendarView({
   };
 
   const navBtn =
-    'w-8 h-8 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer';
+    'w-8 h-8 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer';
 
   return (
     <div data-testid="calendar-view" className="flex flex-col gap-gutter-md">
@@ -73,7 +74,7 @@ export function CalendarView({
       <div
         role="group"
         aria-label="Filter calendar by habit"
-        className="flex items-center gap-gutter-xs md:gap-gutter-sm overflow-x-auto no-scrollbar py-0.5"
+        className="flex items-center gap-gutter-xs md:gap-gutter-sm overflow-x-auto md:flex-wrap md:overflow-visible no-scrollbar py-0.5"
       >
         <button
           type="button"
@@ -151,6 +152,7 @@ export function CalendarView({
               type="button"
               data-testid="calendar-next-month"
               aria-label="Next month"
+              disabled={isCurrentMonth}
               onClick={goToNextMonth}
               className={navBtn}
             >
@@ -226,6 +228,54 @@ export function CalendarView({
                 </button>
               );
             })}
+          </div>
+
+          <div
+            data-testid="calendar-legend"
+            className="flex flex-wrap items-center justify-center gap-x-gutter-md gap-y-gutter-xs pt-gutter-xs"
+          >
+            {activeHabit ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-on-surface-variant">
+                  <span
+                    className="w-3 h-3 rounded-xs bg-primary-container border border-primary"
+                    aria-hidden="true"
+                  />
+                  Done
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-on-surface-variant">
+                  <span
+                    className="w-3 h-3 rounded-xs bg-surface-container-low border border-outline-variant"
+                    aria-hidden="true"
+                  />
+                  Missed
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-on-surface-variant">
+                  <span
+                    className="w-3 h-3 rounded-xs bg-secondary-container border border-secondary"
+                    aria-hidden="true"
+                  />
+                  All done
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-on-surface-variant">
+                  <span
+                    className="w-3 h-3 rounded-xs bg-surface-container-high border border-neon-cobalt"
+                    aria-hidden="true"
+                  />
+                  Partial
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-on-surface-variant">
+                  <span
+                    className="w-3 h-3 rounded-xs bg-surface-container-low border border-outline-variant"
+                    aria-hidden="true"
+                  />
+                  None
+                </span>
+              </>
+            )}
           </div>
 
           <p className="font-label text-label-sm text-outline text-center">

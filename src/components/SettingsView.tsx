@@ -160,8 +160,17 @@ export function SettingsView({
             value={settings.profileName ?? ''}
             placeholder="Gogigi"
             onChange={(e) => onUpdateSettings({ profileName: e.target.value })}
+            onBlur={(e) => {
+              const trimmed = e.target.value.trim();
+              if (trimmed !== (settings.profileName ?? '')) {
+                onUpdateSettings({ profileName: trimmed });
+              }
+            }}
             className="w-full rounded bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-sm font-body text-body-md text-on-surface placeholder:text-outline focus:border-primary focus-visible:ring-2 focus-visible:ring-primary focus:outline-none"
           />
+          <p className="font-label text-label-sm text-outline">
+            Shown in the desktop sidebar. Leave blank to display Gogigi.
+          </p>
         </div>
 
         <div className="pt-gutter-md border-t border-outline-variant flex flex-col gap-gutter-sm">
@@ -257,8 +266,10 @@ export function SettingsView({
             }`}
           >
             <span
-              className={`block w-4.5 h-4.5 rounded-full bg-on-surface transition-transform duration-state-change ${
-                settings.reminderEnabled ? 'translate-x-5' : 'translate-x-0'
+              className={`block w-4.5 h-4.5 rounded-full transition-transform duration-state-change ${
+                settings.reminderEnabled
+                  ? 'translate-x-5 bg-on-primary'
+                  : 'translate-x-0 bg-outline'
               }`}
             />
           </button>

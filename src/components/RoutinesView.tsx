@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Habit, HabitLogs, HabitTimeOfDay } from '../types/habit';
 import {
   calculateHabitStats,
@@ -20,7 +21,7 @@ export interface RoutinesViewProps {
   weekStartsOn: 0 | 1;
   onToggleHabit: (habitId: string, dateKey: string) => void;
   onEditHabit: (habit: Habit) => void;
-  onReorderHabit: (habitId: string, direction: 'up' | 'down') => void;
+  onSwapHabits: (idA: string, idB: string) => void;
   onAddInWindow: (timeOfDay: HabitTimeOfDay) => void;
 }
 
@@ -31,9 +32,11 @@ export function RoutinesView({
   weekStartsOn,
   onToggleHabit,
   onEditHabit,
-  onReorderHabit,
+  onSwapHabits,
   onAddInWindow,
 }: RoutinesViewProps) {
+  const [isManaging, setIsManaging] = useState(false);
+
   const manageBtn =
     'w-8 h-8 rounded bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer';
 
@@ -67,6 +70,25 @@ export function RoutinesView({
 
   return (
     <div data-testid="routines-view" className="flex flex-col gap-gutter-md">
+      <div className="flex items-center justify-between gap-gutter-sm">
+        <span className="font-label text-label-sm text-outline">
+          Habits grouped by daily time window
+        </span>
+        <button
+          type="button"
+          data-testid="toggle-manage-routines"
+          aria-pressed={isManaging}
+          onClick={() => setIsManaging((m) => !m)}
+          className={`px-gutter-sm py-gutter-xs rounded border font-label text-label-sm transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
+            isManaging
+              ? 'bg-primary-container text-on-primary-container border-primary'
+              : 'bg-surface-container-high text-on-surface-variant border-outline-variant hover:border-primary hover:text-primary'
+          }`}
+        >
+          {isManaging ? 'Done' : 'Manage'}
+        </button>
+      </div>
+
       {TIME_OF_DAY_OPTIONS.map((windowOpt) => {
         const groupHabits = habits.filter((h) => (h.timeOfDay ?? 'all-day') === windowOpt.id);
         const doneInGroup = groupHabits.filter((h) =>
@@ -107,10 +129,9 @@ export function RoutinesView({
               </p>
             ) : (
               <div className="flex flex-col gap-gutter-xs">
-                {groupHabits.map((habit) => {
+                {groupHabits.map((habit, groupIdx) => {
                   const done = isHabitCompleted(logs, todayKey, habit.id);
                   const stats = calculateHabitStats(habit, logs, weekStartsOn, todayKey);
-                  const globalIdx = habits.findIndex((h) => h.id === habit.id);
 
                   return (
                     <div
@@ -145,7 +166,7 @@ export function RoutinesView({
                         </span>
 
                         <span className="flex flex-col min-w-0">
-                          <span className="font-title text-title-md text-on-surface truncate">
+                          <span className="font-title text-title-md text-on-surface [overflow-wrap:anywhere]">
                             {habit.name}
                           </span>
                           <span className="font-mono text-mono-md text-on-surface-variant tabular-nums">
@@ -156,26 +177,34 @@ export function RoutinesView({
                       </button>
 
                       <div className="flex items-center gap-gutter-xs shrink-0">
-                        <button
-                          type="button"
-                          data-testid={`routine-up-${habit.id}`}
-                          aria-label={`Move ${habit.name} up`}
-                          disabled={globalIdx <= 0}
-                          onClick={() => onReorderHabit(habit.id, 'up')}
-                          className={manageBtn}
-                        >
-                          <ArrowUpIcon className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`routine-down-${habit.id}`}
-                          aria-label={`Move ${habit.name} down`}
-                          disabled={globalIdx === habits.length - 1}
-                          onClick={() => onReorderHabit(habit.id, 'down')}
-                          className={manageBtn}
-                        >
-                          <ArrowDownIcon className="w-3.5 h-3.5" />
-                        </button>
+                        {isManaging && (
+                          <>
+                            <button
+                              type="button"
+                              data-testid={`routine-up-${habit.id}`}
+                              aria-label={`Move ${habit.name} up`}
+                              disabled={groupIdx === 0}
+                              onClick={() =>
+                                onSwapHabits(habit.id, groupHabits[groupIdx - 1].id)
+                              }
+                              className={manageBtn}
+                            >
+                              <ArrowUpIcon className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`routine-down-${habit.id}`}
+                              aria-label={`Move ${habit.name} down`}
+                              disabled={groupIdx === groupHabits.length - 1}
+                              onClick={() =>
+                                onSwapHabits(habit.id, groupHabits[groupIdx + 1].id)
+                              }
+                              className={manageBtn}
+                            >
+                              <ArrowDownIcon className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           data-testid={`routine-edit-${habit.id}`}

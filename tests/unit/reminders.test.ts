@@ -11,6 +11,7 @@ import {
   applyLoadStarters,
   applyReorderHabit,
   applyRestoreHabit,
+  applySwapHabitOrder,
 } from '../../src/hooks/useHabitStore.ts';
 import { createDefaultData } from '../../src/utils/storage.ts';
 
@@ -165,5 +166,23 @@ describe('useHabitStore pure state transitions', () => {
       afterDown.map((h) => h.id),
       ['h1', 'h3', 'h2'],
     );
+  });
+
+  it('applySwapHabitOrder swaps only the two targeted active habits', () => {
+    const morning1 = makeHabit('m1', 0);
+    const evening1 = { ...makeHabit('e1', 1), timeOfDay: 'evening' as const };
+    const morning2 = makeHabit('m2', 2);
+    const archived = makeHabit('arch', 3, true);
+    const initial: GogigiData = {
+      ...createDefaultData(),
+      habits: [morning1, evening1, morning2, archived],
+    };
+
+    const swapped = applySwapHabitOrder(initial, 'm1', 'm2');
+    const byId = new Map(swapped.habits.map((h) => [h.id, h.order]));
+    assert.equal(byId.get('m1'), 2);
+    assert.equal(byId.get('m2'), 0);
+    assert.equal(byId.get('e1'), 1);
+    assert.equal(byId.get('arch'), 3);
   });
 });

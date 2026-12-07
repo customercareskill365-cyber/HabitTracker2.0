@@ -1,7 +1,12 @@
 import { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import type { Habit, HabitFilter, HabitLogs } from '../types/habit';
-import { formatStitchDateCompact, formatStitchDateKicker, getWeekDays } from '../utils/dates';
+import {
+  addDays,
+  formatStitchDateCompact,
+  formatStitchDateKicker,
+  getWeekDays,
+} from '../utils/dates';
 import {
   calculateDailyMomentumStreak,
   calculateHabitStats,
@@ -64,12 +69,21 @@ export function TodayView({
   const pct = total === 0 ? 0 : Math.round((completedCount / total) * 100);
 
   const momentum = calculateDailyMomentumStreak(habits, logs, todayKey);
-  const consistency = calculateWeeklyConsistency(
-    habits,
-    logs,
-    getWeekDays(selectedDateKey, weekStartsOn),
-    todayKey,
-  );
+  const weekDays = getWeekDays(selectedDateKey, weekStartsOn);
+  const todayWeekDays = getWeekDays(todayKey, weekStartsOn);
+  const isCurrentWeek = weekDays[0] === todayWeekDays[0];
+  const weekRangeLabel = `${formatStitchDateCompact(weekDays[0]).slice(5)} – ${formatStitchDateCompact(weekDays[6]).slice(5)}`;
+  const consistency = calculateWeeklyConsistency(habits, logs, weekDays, todayKey);
+
+  const goPrevWeek = () => {
+    onSelectDate(addDays(selectedDateKey, -7));
+  };
+
+  const goNextWeek = () => {
+    if (isCurrentWeek) return;
+    const candidate = addDays(selectedDateKey, 7);
+    onSelectDate(candidate > todayKey ? todayKey : candidate);
+  };
 
   const counts: Record<HabitFilter, number> = {
     all: total,
@@ -141,6 +155,34 @@ export function TodayView({
         </div>
 
         {/* Compact 7-Day Strip */}
+        <div className="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-outline-variant">
+          <button
+            type="button"
+            data-testid="week-prev-btn"
+            aria-label="Previous week"
+            onClick={goPrevWeek}
+            className="w-7 h-7 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary flex items-center justify-center transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <span
+            data-testid="week-range-label"
+            className="font-label text-label-sm uppercase text-on-surface-variant"
+          >
+            {weekRangeLabel}
+          </span>
+          <button
+            type="button"
+            data-testid="week-next-btn"
+            aria-label="Next week"
+            disabled={isCurrentWeek}
+            onClick={goNextWeek}
+            className="w-7 h-7 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
         <WeekStrip
           variant="mobile"
           selectedDateKey={selectedDateKey}
@@ -173,6 +215,41 @@ export function TodayView({
             <span data-testid="hero-streak-value" className="font-mono text-mono-md tabular-nums">
               {momentum}-DAY STREAK
             </span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <span className="font-label text-label-md text-on-surface-variant">
+            {isCurrentWeek ? "This Week's Consistency" : `Week of ${weekRangeLabel}`}
+          </span>
+          <div className="flex items-center gap-gutter-sm">
+            <span
+              data-testid="weekly-consistency"
+              className="font-mono text-mono-md text-secondary tabular-nums"
+            >
+              {consistency.completed} / {consistency.target} ({consistency.percentage}%)
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                data-testid="week-prev-btn"
+                aria-label="Previous week"
+                onClick={goPrevWeek}
+                className="w-7 h-7 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary flex items-center justify-center transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                data-testid="week-next-btn"
+                aria-label="Next week"
+                disabled={isCurrentWeek}
+                onClick={goNextWeek}
+                className="w-7 h-7 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -230,15 +307,45 @@ export function TodayView({
 
         <div className="col-span-7 flex flex-col gap-gutter-sm">
           <div className="flex items-center justify-between gap-gutter-sm">
-            <span className="font-label text-label-md text-on-surface-variant">
-              This Week&apos;s Consistency
-            </span>
-            <span
-              data-testid="weekly-consistency"
-              className="font-mono text-mono-md text-secondary tabular-nums"
-            >
-              {consistency.completed} / {consistency.target} CHECK-INS ({consistency.percentage}%)
-            </span>
+            <div className="flex items-center gap-gutter-sm">
+              <span className="font-label text-label-md text-on-surface-variant">
+                {isCurrentWeek ? "This Week's Consistency" : `Week of ${weekRangeLabel}`}
+              </span>
+              {!isCurrentWeek && (
+                <span className="font-label text-label-sm uppercase text-outline">
+                  ({weekRangeLabel})
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-gutter-sm">
+              <span
+                data-testid="weekly-consistency"
+                className="font-mono text-mono-md text-secondary tabular-nums"
+              >
+                {consistency.completed} / {consistency.target} CHECK-INS ({consistency.percentage}%)
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="week-prev-btn"
+                  aria-label="Previous week"
+                  onClick={goPrevWeek}
+                  className="w-7 h-7 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary flex items-center justify-center transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="week-next-btn"
+                  aria-label="Next week"
+                  disabled={isCurrentWeek}
+                  onClick={goNextWeek}
+                  className="w-7 h-7 rounded bg-surface-container-high border border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
           </div>
 
           <WeekStrip

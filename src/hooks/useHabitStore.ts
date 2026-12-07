@@ -38,6 +38,7 @@ export interface HabitStore {
   restoreHabit: (habitId: string) => void;
   deleteHabit: (habitId: string) => void;
   reorderHabit: (habitId: string, direction: 'up' | 'down') => void;
+  swapHabitOrder: (idA: string, idB: string) => void;
   loadStarters: () => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   importData: (jsonText: string) => void;
@@ -118,6 +119,33 @@ export function applyReorderHabit(
   const reordered = [...active];
   const [moved] = reordered.splice(idx, 1);
   reordered.splice(swapIdx, 0, moved);
+
+  const orderMap = new Map<string, number>();
+  reordered.forEach((h, i) => orderMap.set(h.id, i));
+
+  return {
+    ...prev,
+    habits: prev.habits.map((h) =>
+      orderMap.has(h.id) ? { ...h, order: orderMap.get(h.id)! } : h,
+    ),
+  };
+}
+
+/**
+ * Pure helper: normalizes active habit orders (0..n-1) and swaps two habits' positions directly.
+ * Ensures reordering inside grouped views (e.g. RoutinesView) swaps siblings within the same group.
+ */
+export function applySwapHabitOrder(prev: GogigiData, idA: string, idB: string): GogigiData {
+  if (idA === idB) return prev;
+  const active = prev.habits.filter((h) => !h.archived).sort((a, b) => a.order - b.order);
+  const idxA = active.findIndex((h) => h.id === idA);
+  const idxB = active.findIndex((h) => h.id === idB);
+  if (idxA === -1 || idxB === -1) return prev;
+
+  const reordered = [...active];
+  const temp = reordered[idxA];
+  reordered[idxA] = reordered[idxB];
+  reordered[idxB] = temp;
 
   const orderMap = new Map<string, number>();
   reordered.forEach((h, i) => orderMap.set(h.id, i));
@@ -261,6 +289,13 @@ export function useHabitStore(): HabitStore {
     [commit],
   );
 
+  const swapHabitOrder = useCallback(
+    (idA: string, idB: string) => {
+      commit((prev) => applySwapHabitOrder(prev, idA, idB));
+    },
+    [commit],
+  );
+
   const loadStarters = useCallback(() => {
     commit((prev) => applyLoadStarters(prev));
   }, [commit]);
@@ -299,6 +334,7 @@ export function useHabitStore(): HabitStore {
     restoreHabit,
     deleteHabit,
     reorderHabit,
+    swapHabitOrder,
     loadStarters,
     updateSettings,
     importData,

@@ -67,39 +67,45 @@ export function StatsView({
       <div className="grid grid-cols-3 gap-gutter-sm md:gap-gutter-md">
         <article
           data-testid="stat-total-checkins"
-          className="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs"
+          className="rounded-md bg-surface-container border border-outline-variant p-gutter-sm sm:p-gutter-md flex flex-col gap-gutter-xs min-w-0"
         >
-          <div className="flex items-center gap-gutter-xs text-primary">
+          <div className="flex items-center gap-gutter-xs text-primary min-w-0">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="font-label text-label-sm uppercase truncate">Check-ins</span>
           </div>{' '}
-          <span className="font-mono text-mono-lg text-on-surface tabular-nums">
+          <span className="font-mono text-title-lg sm:text-mono-lg text-on-surface tabular-nums whitespace-nowrap">
             {totalCheckIns}
           </span>
         </article>
 
         <article
           data-testid="stat-best-streak"
-          className="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs"
+          className="rounded-md bg-surface-container border border-outline-variant p-gutter-sm sm:p-gutter-md flex flex-col gap-gutter-xs min-w-0"
         >
-          <div className="flex items-center gap-gutter-xs text-secondary">
+          <div className="flex items-center gap-gutter-xs text-secondary min-w-0">
             <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="font-label text-label-sm uppercase truncate">Best Streak</span>
+            <span className="font-label text-label-sm uppercase truncate">
+              <span className="sm:hidden">Best</span>
+              <span className="hidden sm:inline">Best Streak</span>
+            </span>
           </div>{' '}
-          <span className="font-mono text-mono-lg text-on-surface tabular-nums">
+          <span className="font-mono text-title-lg sm:text-mono-lg text-on-surface tabular-nums whitespace-nowrap">
             {overallBestStreak} {overallBestStreak === 1 ? 'day' : 'days'}
           </span>
         </article>
 
         <article
           data-testid="stat-30d-avg"
-          className="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs"
+          className="rounded-md bg-surface-container border border-outline-variant p-gutter-sm sm:p-gutter-md flex flex-col gap-gutter-xs min-w-0"
         >
-          <div className="flex items-center gap-gutter-xs text-tertiary">
+          <div className="flex items-center gap-gutter-xs text-tertiary min-w-0">
             <TrendingUp className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="font-label text-label-sm uppercase truncate">30-Day Avg</span>
+            <span className="font-label text-label-sm uppercase truncate">
+              <span className="sm:hidden">30d Avg</span>
+              <span className="hidden sm:inline">30-Day Avg</span>
+            </span>
           </div>{' '}
-          <span className="font-mono text-mono-lg text-on-surface tabular-nums">
+          <span className="font-mono text-title-lg sm:text-mono-lg text-on-surface tabular-nums whitespace-nowrap">
             {avg30dRate}%
           </span>
         </article>

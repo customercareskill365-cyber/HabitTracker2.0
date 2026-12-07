@@ -245,7 +245,7 @@ def test_legacy_v1_migration_upgrades_to_cyber_cobalt_dark(ctx: RunContext) -> N
 
 
 def test_today_checkin_filter_chips_and_progress_sync(ctx: RunContext) -> None:
-    """Verify full-card check/uncheck updates aria-pressed, filter counts, SVG ring, and Mobile linear bar."""
+    """Verify full-card check/uncheck updates aria-pressed, filter counts, SVG ring, mascot backflip, and Mobile bar."""
     with open_app_context(ctx, viewport=DESKTOP, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
         card5 = visible_testid(page, "habit-card-stitch-5")
         expect(card5).to_have_attribute("aria-pressed", "false")
@@ -255,9 +255,24 @@ def test_today_checkin_filter_chips_and_progress_sync(ctx: RunContext) -> None:
         card5.click()
         expect(card5).to_have_attribute("aria-pressed", "true")
         expect(card5).to_contain_text("Done")
+
+        # Mascot backflip overlay appears on check-in, loads sprite cleanly, and auto-cleans
+        mascot = page.get_by_test_id("mascot-celebration")
+        expect(mascot).to_be_visible()
+        sprite_info = mascot.locator("img").evaluate(
+            """(el) => ({
+                src: el.getAttribute('src') || '',
+                complete: el.complete,
+                naturalWidth: el.naturalWidth
+            })"""
+        )
+        assert sprite_info["src"].endswith("mascot-rabbit.png"), f"Unexpected mascot src: {sprite_info}"
+        assert sprite_info["complete"] and sprite_info["naturalWidth"] > 0, f"Sprite failed load: {sprite_info}"
+        assert_zero_shadows_and_blur(page)
+        expect(mascot).to_have_count(0, timeout=2_000)
+
         expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("5 / 6")
         expect(visible_testid(page, "daily-progress-percent")).to_contain_text("83%")
-        page.wait_for_timeout(320)
         ring_after = get_svg_ring_metrics(visible_testid(page, "progress-ring-svg"))
         assert ring_after["dashoffset"] < ring_before["dashoffset"]
 
@@ -269,10 +284,12 @@ def test_today_checkin_filter_chips_and_progress_sync(ctx: RunContext) -> None:
         visible_testid(page, "filter-all").click()
         assert len(get_habit_card_ids(page)) == 6
 
-        # Uncheck restores
+        # Uncheck restores and does NOT trigger mascot celebration
         card5.click()
         expect(card5).to_have_attribute("aria-pressed", "false")
         expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("4 / 6")
+        page.wait_for_timeout(120)
+        expect(page.get_by_test_id("mascot-celebration")).to_have_count(0)
 
     # Mobile linear bar sync
     with open_app_context(ctx, viewport=MOBILE, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
@@ -284,8 +301,9 @@ def test_today_checkin_filter_chips_and_progress_sync(ctx: RunContext) -> None:
 
 
 def test_week_strip_past_day_backfill_and_return_to_today(ctx: RunContext) -> None:
-    """Verify clicking a past tile in the 7-day strip switches day, toggles historical check-in, and persists."""
+    """Verify week strip past-day backfill and previous/next week navigation buttons."""
     with open_app_context(ctx, viewport=DESKTOP, clock_iso=MIDWEEK_CLOCK_ISO) as (_, page, _):
+        expect(visible_testid(page, "week-next-btn")).to_be_disabled()
         past_day = "2026-12-07"
         visible_testid(page, f"week-day-{past_day}").click()
         expect(visible_testid(page, "past-date-banner")).to_be_visible()
@@ -303,6 +321,14 @@ def test_week_strip_past_day_backfill_and_return_to_today(ctx: RunContext) -> No
 
         visible_testid(page, "week-today-btn").click()
         expect(visible_testid(page, "past-date-banner")).to_have_count(0)
+
+        # Previous/next week navigation buttons step back 7 days and return cleanly to Today
+        visible_testid(page, "week-prev-btn").click()
+        expect(visible_testid(page, "past-date-banner")).to_contain_text("DEC 2")
+        expect(visible_testid(page, "week-next-btn")).to_be_enabled()
+        visible_testid(page, "week-next-btn").click()
+        expect(visible_testid(page, "past-date-banner")).to_have_count(0)
+        expect(visible_testid(page, "week-next-btn")).to_be_disabled()
 
 
 def test_manage_mode_reorder_edit_archive_and_2step_delete(ctx: RunContext) -> None:
@@ -358,9 +384,10 @@ def test_new_daily_habit_modal_create_escape_and_backdrop(ctx: RunContext) -> No
         page.keyboard.press("Escape")
         expect(modal).to_have_count(0)
 
-        # Create a Night habit with 5d weekly target
+        # Create a Night habit with optional note and 5d weekly target
         visible_testid(page, "new-habit-btn").click()
         visible_testid(page, "habit-name-input").fill("Evening Stretch & <Journal>")
+        visible_testid(page, "habit-desc-input").fill("Right after dinner")
         visible_testid(page, "habit-time-select").select_option("night")
         visible_testid(page, "habit-target-5").click()
         visible_testid(page, "habit-modal-submit").click()
@@ -373,10 +400,14 @@ def test_new_daily_habit_modal_create_escape_and_backdrop(ctx: RunContext) -> No
         expect(new_card).to_contain_text("Evening Stretch & <Journal>")
         expect(new_card).to_contain_text("Night")
         expect(new_card).to_contain_text("0d streak")
+        stored = read_storage_data(page)
+        assert stored is not None
+        created = next(h for h in stored["habits"] if h["id"] == new_id)
+        assert created["description"] == "Right after dinner"
 
 
 def test_streaks_kpis_monthly_calendar_and_past_day_inspector(ctx: RunContext) -> None:
-    """Verify Streaks tab KPIs, monthly calendar navigation, single-habit filter, and past-day toggling."""
+    """Verify Streaks tab KPIs, monthly calendar navigation/cap, legend, single-habit filter, and past-day toggling."""
     days = date_range_ending(MIDWEEK_TODAY, 4)
     habits = [build_habit("h1", "Read", order=0), build_habit("h2", "Walk", order=1)]
     seed = build_seed_data(ctx, habits=habits, logs_by_date={d: ["h1"] for d in days})
@@ -385,6 +416,7 @@ def test_streaks_kpis_monthly_calendar_and_past_day_inspector(ctx: RunContext) -
         expect(visible_testid(page, "stats-view")).to_be_visible()
         expect(visible_testid(page, "stat-total-checkins")).to_contain_text(re.compile(r"\b4\b"))
         expect(visible_testid(page, "stat-best-streak")).to_contain_text("4 days")
+        expect(visible_testid(page, "calendar-legend")).to_be_visible()
 
         # Future dates disabled, past date inspector toggles h2 on 2026-12-08
         expect(visible_testid(page, "calendar-day-2026-12-10")).to_be_disabled()
@@ -397,24 +429,51 @@ def test_streaks_kpis_monthly_calendar_and_past_day_inspector(ctx: RunContext) -
         visible_testid(page, "calendar-day-2026-12-07").click()
         expect(visible_testid(page, "stat-total-checkins")).to_contain_text(re.compile(r"\b6\b"))
 
-        # Month navigation prev -> next
+        # Next month capped on current month; prev -> next returns to December 2026
+        expect(visible_testid(page, "calendar-next-month")).to_be_disabled()
         visible_testid(page, "calendar-prev-month").click()
         expect(visible_testid(page, "calendar-month-label")).to_contain_text("November 2026")
+        expect(visible_testid(page, "calendar-next-month")).to_be_enabled()
+        visible_testid(page, "calendar-next-month").click()
+        expect(visible_testid(page, "calendar-month-label")).to_contain_text("December 2026")
+        expect(visible_testid(page, "calendar-next-month")).to_be_disabled()
+        visible_testid(page, "calendar-prev-month").click()
         visible_testid(page, "calendar-today-btn").click()
         expect(visible_testid(page, "calendar-month-label")).to_contain_text("December 2026")
 
+    # Mobile Streaks KPI single-line layout without horizontal overflow
+    with open_app_context(ctx, viewport=MOBILE, seed_data=seed, clock_iso=MIDWEEK_CLOCK_ISO) as (_, page, _):
+        click_nav(page, "streaks")
+        expect(visible_testid(page, "stat-best-streak")).to_contain_text("4 days")
+        assert_no_horizontal_overflow(page)
+
 
 def test_routines_grouping_toggle_reorder_and_add_in_window(ctx: RunContext) -> None:
-    """Verify Routines tab groups habits by time of day and supports toggle, reorder, edit, and + Add."""
+    """Verify Routines tab groups habits by time of day and supports toggle, scoped Manage reorder, and + Add."""
     with open_app_context(ctx, viewport=DESKTOP, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
         click_nav(page, "routines")
         expect(visible_testid(page, "routines-view")).to_be_visible()
         expect(visible_testid(page, "routine-group-morning")).to_contain_text("2 / 2 DONE")
         expect(visible_testid(page, "routine-group-evening")).to_contain_text("0 / 1 DONE")
+        assert page.locator('[data-testid="routine-up-stitch-1"]').count() == 0
 
         # Toggle evening habit directly inside Routines
         visible_testid(page, "routine-toggle-stitch-5").click()
         expect(visible_testid(page, "routine-group-evening")).to_contain_text("1 / 1 DONE")
+
+        # Manage mode unlocks scoped within-group Up/Down buttons
+        visible_testid(page, "toggle-manage-routines").click()
+        expect(visible_testid(page, "routine-up-stitch-1")).to_be_disabled()
+        expect(visible_testid(page, "routine-down-stitch-2")).to_be_disabled()
+        visible_testid(page, "routine-down-stitch-1").click()
+        expect(visible_testid(page, "routine-up-stitch-1")).to_be_enabled()
+        page.reload(wait_until="domcontentloaded")
+        click_nav(page, "routines")
+        morning_buttons = visible_testid(page, "routine-group-morning").locator('[data-testid^="routine-toggle-"]')
+        assert [morning_buttons.nth(i).get_attribute("data-testid") for i in range(2)] == [
+            "routine-toggle-stitch-2",
+            "routine-toggle-stitch-1",
+        ]
 
         # Add in Night window defaults timeOfDay select to night
         visible_testid(page, "routine-add-night").click()
@@ -425,12 +484,15 @@ def test_routines_grouping_toggle_reorder_and_add_in_window(ctx: RunContext) -> 
 
 
 def test_settings_profile_theme_week_start_reminders_json_and_reset(ctx: RunContext) -> None:
-    """Verify Settings profile name, Dark/Light theme, reminders (00:xx), JSON export/import, and 2-step Reset."""
+    """Verify Settings profile name trim, Dark/Light theme, reminders (00:xx), JSON export/import, and 2-step Reset."""
     with open_app_context(ctx, viewport=DESKTOP, clock_iso="2026-12-09T00:10:00Z") as (_, page, _):
         click_nav(page, "settings")
 
-        # Update display name -> live sidebar footer update
-        visible_testid(page, "profile-name-input").fill("Alex Rivera")
+        # Update display name -> blur trims whitespace -> live sidebar footer update
+        name_input = visible_testid(page, "profile-name-input")
+        name_input.fill("  Alex Rivera  ")
+        name_input.blur()
+        expect(name_input).to_have_value("Alex Rivera")
         aside = visible_testid(page, "nav-today").locator("xpath=ancestor::aside[1]")
         expect(aside).to_contain_text("Alex Rivera")
         expect(aside).to_contain_text("AR")
@@ -575,8 +637,36 @@ def capture_visual_screenshots(ctx: RunContext, screenshots_dir: Path) -> list[P
         mp = views_dir / "modal_dark.png"
         page.screenshot(path=str(mp), full_page=True)
         saved.append(mp)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(120)
+        visible_testid(page, "habit-card-stitch-5").click()
+        page.wait_for_timeout(420)
+        mascot_shot = views_dir / "mascot_midflip.png"
+        page.screenshot(path=str(mascot_shot), full_page=True)
+        saved.append(mascot_shot)
     finally:
         context.close()
+
+    # Mobile light theme secondary views (Streaks KPIs, Routines Manage/cards, Settings switch)
+    mob_ctx = ctx.browser.new_context(viewport=MOBILE, color_scheme="light", timezone_id="UTC")
+    try:
+        mob_page = mob_ctx.new_page()
+        install_clock(mob_page, showcase_clock)
+        mob_page.goto(ctx.base_url, wait_until="domcontentloaded")
+        visible_testid(mob_page, "nav-today").wait_for(state="visible", timeout=5_000)
+        views_dir = screenshots_dir / "views"
+        views_dir.mkdir(parents=True, exist_ok=True)
+        visible_testid(mob_page, "nav-settings").click()
+        visible_testid(mob_page, "theme-option-light").click()
+        mob_page.wait_for_timeout(200)
+        for tab in ("streaks", "routines", "settings"):
+            visible_testid(mob_page, f"nav-{tab}").click()
+            mob_page.wait_for_timeout(250)
+            p = views_dir / f"{tab}_mobile_light.png"
+            mob_page.screenshot(path=str(p), full_page=True)
+            saved.append(p)
+    finally:
+        mob_ctx.close()
 
     return saved
 
