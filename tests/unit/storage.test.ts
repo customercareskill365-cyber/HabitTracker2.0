@@ -10,6 +10,7 @@ import {
   DEFAULT_SETTINGS,
   getBackupFilename,
   loadGogigiData,
+  MEDITATION_SEED_KEY,
   NOTIFIED_KEY_PREFIX,
   parseGogigiImport,
   saveGogigiData,
@@ -70,14 +71,15 @@ describe('storage utilities & hardened validation', () => {
     }
   });
 
-  it('defaults fresh installs to dark theme with 6 Stitch showcase habits and returns isolated clones', () => {
+  it('defaults fresh installs to dark theme with 7 Stitch showcase habits (including Meditation) and returns isolated clones', () => {
     assert.equal(DEFAULT_SETTINGS.theme, 'dark');
     assert.equal(CURRENT_VERSION, 2);
 
     const first = loadGogigiData();
     assert.equal(first.version, 2);
     assert.equal(first.settings.theme, 'dark');
-    assert.equal(first.habits.length, 6);
+    assert.equal(first.habits.length, 7);
+    assert.ok(first.habits.some((h) => h.id === 'stitch-7' && h.name === 'Meditation' && h.icon === 'meditation'));
     assert.ok(Object.keys(first.logs).length >= 14);
 
     first.settings.theme = 'light';
@@ -94,7 +96,7 @@ describe('storage utilities & hardened validation', () => {
 
     assert.equal(DEFAULT_DATA.habits.length, 0);
     assert.equal(DEFAULT_DATA.settings.theme, 'dark');
-    assert.equal(loadGogigiData().habits.length, 6);
+    assert.equal(loadGogigiData().habits.length, 7);
     assert.equal(loadGogigiData().settings.theme, 'dark');
   });
 
@@ -200,12 +202,52 @@ describe('storage utilities & hardened validation', () => {
     assert.equal(mockStorage.getItem(`${NOTIFIED_KEY_PREFIX}2026-12-04`), null);
   });
 
-  it('generates local-date backup filenames and defines timeOfDay on all 6 Stitch starter habits', () => {
+  it('generates local-date backup filenames and defines timeOfDay on all 7 Stitch starter habits', () => {
     assert.equal(getBackupFilename('2026-12-06'), 'gogigi-backup-2026-12-06.json');
-    assert.equal(STARTER_HABITS.length, 6);
+    assert.equal(STARTER_HABITS.length, 7);
+    assert.ok(STARTER_HABITS.some((s) => s.name === 'Meditation' && s.icon === 'meditation'));
     for (const starter of STARTER_HABITS) {
       assert.ok(starter.timeOfDay);
     }
+  });
+
+  it('upgrades existing 6-habit Stitch workspaces once to include Meditation while leaving custom workspaces untouched', () => {
+    const legacy6 = createShowcaseData('2026-12-06');
+    legacy6.habits = legacy6.habits.slice(0, 6);
+    mockStorage.setItem(STORAGE_KEY, JSON.stringify(legacy6));
+
+    const upgraded = loadGogigiData();
+    assert.equal(upgraded.habits.length, 7);
+    assert.ok(upgraded.habits.some((h) => h.id === 'stitch-7' && h.icon === 'meditation'));
+    assert.equal(mockStorage.getItem(MEDITATION_SEED_KEY), '1');
+
+    // Subsequent loads respect user changes and do not re-seed if user deletes stitch-7
+    upgraded.habits = upgraded.habits.filter((h) => h.id !== 'stitch-7');
+    mockStorage.setItem(STORAGE_KEY, JSON.stringify(upgraded));
+    assert.equal(loadGogigiData().habits.length, 6);
+
+    // Non-Stitch custom workspaces remain completely untouched
+    mockStorage.clear();
+    const custom: GogigiData = {
+      ...createDefaultData(),
+      habits: [
+        {
+          id: 'custom-1',
+          name: 'Custom One',
+          icon: 'zap',
+          color: 'sky',
+          targetDaysPerWeek: 7,
+          order: 0,
+          archived: false,
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    };
+    mockStorage.setItem(STORAGE_KEY, JSON.stringify(custom));
+    assert.deepEqual(
+      loadGogigiData().habits.map((h) => h.id),
+      ['custom-1'],
+    );
   });
 
   it('strictly rejects malformed JSON and invalid import structures', () => {

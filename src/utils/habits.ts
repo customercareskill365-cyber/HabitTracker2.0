@@ -102,24 +102,187 @@ export const HABIT_COLORS: Record<HabitColorId, ColorTheme> = {
   },
 };
 
-export const HABIT_ICON_IDS: HabitIconId[] = [
-  'flame',
-  'droplets',
-  'book',
-  'dumbbell',
-  'moon',
-  'sun',
-  'heart',
-  'code',
-  'music',
-  'leaf',
-  'coffee',
-  'sparkles',
-  'target',
-  'zap',
-  'brain',
-  'footprints',
+export interface HabitIconMeta {
+  id: HabitIconId;
+  label: string;
+  keywords: readonly string[];
+}
+
+export const HABIT_ICON_META: readonly HabitIconMeta[] = [
+  {
+    id: 'meditation',
+    label: 'Meditation',
+    keywords: ['meditat', 'mindful', 'zen', 'breath', 'calm', 'lotus', 'peace', 'mantra', 'headspace', 'relax'],
+  },
+  {
+    id: 'book',
+    label: 'Reading',
+    keywords: ['reading', 'read', 'book', 'page', 'novel', 'chapter', 'literature', 'kindle', 'audiobook', 'library'],
+  },
+  {
+    id: 'droplets',
+    label: 'Hydration',
+    keywords: ['water', 'hydrat', 'drink', '2l', 'liter', 'aqua', 'bottle', 'electrolyte'],
+  },
+  {
+    id: 'dumbbell',
+    label: 'Strength',
+    keywords: ['dumbbell', 'gym', 'weight', 'lift', 'strength', 'workout', 'muscle', 'pushup', 'pullup', 'squat', 'mobility', 'fitness'],
+  },
+  {
+    id: 'brain',
+    label: 'Deep Study',
+    keywords: ['study', 'brain', 'learn', 'deep work', 'memory', 'exam', 'research', 'lecture', 'course', 'chess'],
+  },
+  {
+    id: 'moon',
+    label: 'Sleep & Rest',
+    keywords: ['sleep', 'moon', 'night', 'bed', 'screen', 'rest', 'nap', 'dream', 'wind down', '10:30'],
+  },
+  {
+    id: 'sparkles',
+    label: 'Art & Design',
+    keywords: ['sketchbook', 'sketch', 'draw', 'design', 'art', 'paint', 'illustrat', 'creat', 'figma', 'craft', 'doodle'],
+  },
+  {
+    id: 'footprints',
+    label: 'Run & Walk',
+    keywords: ['run', 'walk', 'step', 'jog', '10k', 'hike', 'marathon', 'stroll', 'cardio', 'treadmill'],
+  },
+  {
+    id: 'yoga',
+    label: 'Yoga & Stretch',
+    keywords: ['yoga', 'stretch', 'pilates', 'flexib', 'posture', 'asana', 'foam roll'],
+  },
+  {
+    id: 'journal',
+    label: 'Journaling',
+    keywords: ['journal', 'diary', 'write', 'writing', 'reflect', 'gratitude', 'note', 'blog', 'essay'],
+  },
+  {
+    id: 'nutrition',
+    label: 'Healthy Food',
+    keywords: ['eat', 'food', 'fruit', 'apple', 'veg', 'salad', 'meal', 'diet', 'nutrition', 'protein', 'sugar', 'cook', 'fasting'],
+  },
+  {
+    id: 'code',
+    label: 'Coding',
+    keywords: ['coding', 'code', 'program', 'dev', 'github', 'leetcode', 'commit', 'software', 'algorithm', 'typescript', 'python'],
+  },
+  {
+    id: 'music',
+    label: 'Music',
+    keywords: ['music', 'guitar', 'piano', 'drum', 'violin', 'sing', 'instrument', 'song', 'podcast'],
+  },
+  {
+    id: 'coffee',
+    label: 'Tea & Coffee',
+    keywords: ['coffee', 'tea', 'matcha', 'caffeine', 'espresso', 'latte', 'decaf', 'herbal'],
+  },
+  {
+    id: 'sun',
+    label: 'Morning Sun',
+    keywords: ['sunlight', 'sunrise', 'daylight', 'sun', 'morning', 'wake', 'early', 'alarm'],
+  },
+  {
+    id: 'heart',
+    label: 'Self-Care',
+    keywords: ['heart', 'health', 'self-care', 'care', 'love', 'family', 'friend', 'call', 'kind', 'therapy'],
+  },
+  {
+    id: 'flame',
+    label: 'HIIT & Burn',
+    keywords: ['flame', 'fire', 'hiit', 'burn', 'calorie', 'sauna', 'sweat', 'intense'],
+  },
+  {
+    id: 'leaf',
+    label: 'Nature & Plants',
+    keywords: ['plant', 'nature', 'garden', 'green', 'tree', 'park', 'eco', 'fresh air'],
+  },
+  {
+    id: 'target',
+    label: 'Daily Goals',
+    keywords: ['goal', 'target', 'priority', 'mit', 'plan', 'task', 'focus', 'review', 'achieve'],
+  },
+  {
+    id: 'zap',
+    label: 'Power Sprint',
+    keywords: ['energy', 'power', 'zap', 'sprint', 'boost', 'productive', 'charge', 'quick'],
+  },
+  {
+    id: 'vitamins',
+    label: 'Vitamins',
+    keywords: ['vitamin', 'supplement', 'pill', 'medicine', 'meds', 'omega', 'creatine', 'magnesium'],
+  },
+  {
+    id: 'language',
+    label: 'Languages',
+    keywords: ['language', 'vocab', 'word', 'spanish', 'french', 'japanese', 'german', 'english', 'duolingo', 'anki', 'flashcard', 'speak'],
+  },
+  {
+    id: 'finance',
+    label: 'Savings',
+    keywords: ['save', 'saving', 'money', 'budget', 'finance', 'invest', 'spend', 'expense', 'dollar'],
+  },
+  {
+    id: 'cleaning',
+    label: 'Tidy & Care',
+    keywords: ['clean', 'tidy', 'declutter', 'laundry', 'dishes', 'room', 'make bed', 'chore', 'skincare', 'skin', 'floss', 'brush'],
+  },
+  {
+    id: 'cycling',
+    label: 'Timer & Sport',
+    keywords: ['bike', 'cycl', 'swim', 'sport', 'pomodoro', 'timer', 'stopwatch', 'plank', 'tennis'],
+  },
 ];
+
+export const HABIT_ICON_IDS: HabitIconId[] = HABIT_ICON_META.map((m) => m.id);
+
+const HABIT_ICON_LABEL_MAP = new Map<HabitIconId, string>(
+  HABIT_ICON_META.map((m) => [m.id, m.label]),
+);
+
+export function getHabitIconLabel(icon: HabitIconId): string {
+  return HABIT_ICON_LABEL_MAP.get(icon) ?? 'Daily Goals';
+}
+
+const GENERIC_HINT_KEYWORDS = new Set<string>([
+  'morning',
+  'night',
+  'early',
+  'wake',
+  'rest',
+  'focus',
+  'goal',
+  'plan',
+  'task',
+  'quick',
+  'note',
+]);
+
+export function inferHabitIconFromName(name: string): HabitIconId | null {
+  const lower = name.trim().toLowerCase();
+  if (!lower) return null;
+
+  let bestId: HabitIconId | null = null;
+  let bestScore = 0;
+
+  for (const meta of HABIT_ICON_META) {
+    for (const kw of meta.keywords) {
+      const idx = lower.indexOf(kw);
+      if (idx !== -1) {
+        const startsAtWord = idx === 0 || !/[a-z0-9]/.test(lower[idx - 1]);
+        const score = GENERIC_HINT_KEYWORDS.has(kw) ? 1 : kw.length + (startsAtWord ? 2 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          bestId = meta.id;
+        }
+      }
+    }
+  }
+
+  return bestId;
+}
 
 export interface TimeOfDayOption {
   id: HabitTimeOfDay;

@@ -10,6 +10,7 @@ import {
   isFutureDate,
 } from '../utils/dates';
 import { isHabitCompleted } from '../utils/habits';
+import { HabitIllustration3D } from './HabitIllustration3D';
 import { CheckIcon } from './StitchIcons';
 
 export interface CalendarViewProps {
@@ -329,8 +330,17 @@ export function CalendarView({
                         : 'bg-surface-container-low border-outline-variant hover:border-primary'
                     }`}
                   >
-                    <span className="font-title text-title-md text-on-surface truncate">
-                      {h.name}
+                    <span className="flex items-center gap-gutter-sm min-w-0">
+                      <span
+                        className={`w-9 h-9 shrink-0 rounded bg-surface-container-lowest border p-0.5 flex items-center justify-center ${
+                          done ? 'border-primary-container' : 'border-outline-variant'
+                        }`}
+                      >
+                        <HabitIllustration3D icon={h.icon} completed={done} className="w-full h-full" />
+                      </span>
+                      <span className="font-title text-title-md text-on-surface truncate">
+                        {h.name}
+                      </span>
                     </span>
                     <span
                       className={`w-7 h-7 rounded border flex items-center justify-center shrink-0 transition-colors duration-state-change ${

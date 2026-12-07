@@ -93,10 +93,10 @@ describe('useHabitStore pure state transitions', () => {
 
     let counter = 0;
     const next = applyLoadStarters(state, () => `starter-${++counter}`, '2026-12-06T00:00:00.000Z');
-    assert.equal(next.habits.length, 7);
+    assert.equal(next.habits.length, 8);
     assert.deepEqual(
       next.habits.map((h) => h.order),
-      [10, 11, 12, 13, 14, 15, 16],
+      [10, 11, 12, 13, 14, 15, 16, 17],
     );
     for (const starter of next.habits.slice(1)) {
       assert.ok(starter.timeOfDay);

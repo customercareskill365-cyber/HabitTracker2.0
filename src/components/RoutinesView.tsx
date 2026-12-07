@@ -5,6 +5,7 @@ import {
   isHabitCompleted,
   TIME_OF_DAY_OPTIONS,
 } from '../utils/habits';
+import { HabitIllustration3D } from './HabitIllustration3D';
 import {
   AddIcon,
   ArrowDownIcon,
@@ -148,36 +149,46 @@ export function RoutinesView({
                         data-testid={`routine-toggle-${habit.id}`}
                         aria-pressed={done}
                         onClick={() => onToggleHabit(habit.id, todayKey)}
-                        className="flex-1 min-w-0 flex items-center gap-gutter-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary rounded cursor-pointer"
+                        className="flex-1 min-w-0 flex items-center justify-between gap-gutter-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary rounded cursor-pointer"
                       >
-                        <span
-                          className={`w-7 h-7 shrink-0 rounded border flex items-center justify-center transition-colors duration-state-change ${
-                            done
-                              ? 'bg-primary-container text-on-primary-container border-primary'
-                              : 'bg-surface-container-lowest text-outline border-outline-variant'
-                          }`}
-                          aria-hidden="true"
-                        >
-                          {done ? (
-                            <CheckIcon className="w-4 h-4" />
-                          ) : (
-                            <span className="w-3.5 h-3.5 rounded-full border-[1.75px] border-current" />
-                          )}
+                        <span className="flex items-center gap-gutter-sm min-w-0">
+                          <span
+                            className={`w-12 h-12 shrink-0 rounded-md bg-surface-container-lowest border p-1 flex items-center justify-center transition-colors duration-state-change ${
+                              done ? 'border-primary-container' : 'border-outline-variant'
+                            }`}
+                          >
+                            <HabitIllustration3D
+                              icon={habit.icon}
+                              completed={done}
+                              className="w-full h-full"
+                            />
+                          </span>
+
+                          <span className="flex flex-col min-w-0">
+                            <span className="font-title text-title-md text-on-surface [overflow-wrap:anywhere]">
+                              {habit.name}
+                            </span>
+                            <span className="font-mono text-mono-md text-on-surface-variant tabular-nums">
+                              {habit.targetDaysPerWeek}d/wk ·{' '}
+                              <span className="text-secondary">{stats.currentStreak}d streak</span>
+                            </span>
+                            {habit.description && (
+                              <span className="font-body text-label-sm text-outline [overflow-wrap:anywhere]">
+                                {habit.description}
+                              </span>
+                            )}
+                          </span>
                         </span>
 
-                        <span className="flex flex-col min-w-0">
-                          <span className="font-title text-title-md text-on-surface [overflow-wrap:anywhere]">
-                            {habit.name}
-                          </span>
-                          <span className="font-mono text-mono-md text-on-surface-variant tabular-nums">
-                            {habit.targetDaysPerWeek}d/wk ·{' '}
-                            <span className="text-secondary">{stats.currentStreak}d streak</span>
-                          </span>
-                          {habit.description && (
-                            <span className="font-body text-label-sm text-outline [overflow-wrap:anywhere]">
-                              {habit.description}
-                            </span>
-                          )}
+                        <span
+                          className={`inline-flex items-center gap-1 shrink-0 font-label text-label-sm px-2 py-0.5 rounded border transition-colors duration-state-change ${
+                            done
+                              ? 'bg-primary-container text-on-primary-container border-primary'
+                              : 'bg-surface-container-high text-primary border-outline-variant'
+                          }`}
+                        >
+                          {done && <CheckIcon className="w-3.5 h-3.5" />}
+                          <span>{done ? 'Done' : 'Check in'}</span>
                         </span>
                       </button>
 

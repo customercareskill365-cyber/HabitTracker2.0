@@ -206,13 +206,23 @@ def test_fresh_install_stitch_showcase_and_tokens(ctx: RunContext) -> None:
 
             expect(visible_testid(page, "nav-today")).to_have_attribute("aria-current", "page")
 
-            # Populated 6-habit showcase on fresh open
-            assert len(get_habit_card_ids(page)) == 6
-            expect(visible_testid(page, "filter-all")).to_contain_text("All (6)")
-            expect(visible_testid(page, "filter-remaining")).to_contain_text("Remaining (2)")
+            # Populated 7-habit showcase on fresh open (including Meditation + Reading 3D cards)
+            assert len(get_habit_card_ids(page)) == 7
+            expect(visible_testid(page, "filter-all")).to_contain_text("All (7)")
+            expect(visible_testid(page, "filter-remaining")).to_contain_text("Remaining (3)")
             expect(visible_testid(page, "filter-completed")).to_contain_text("Completed (4)")
-            expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("4 / 6")
-            expect(visible_testid(page, "daily-progress-percent")).to_contain_text("67%")
+            expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("4 / 7")
+            expect(visible_testid(page, "daily-progress-percent")).to_contain_text("57%")
+
+            med_card = visible_testid(page, "habit-card-stitch-7")
+            expect(med_card).to_contain_text("Meditation")
+            expect(med_card).to_contain_text("Check in")
+            expect(med_card.locator('[data-habit-icon="meditation"]')).to_be_visible()
+
+            book_card = visible_testid(page, "habit-card-stitch-2")
+            expect(book_card).to_contain_text("Read 25 Pages")
+            expect(book_card).to_contain_text("Done")
+            expect(book_card.locator('[data-habit-icon="book"]')).to_be_visible()
 
             # Responsive H1 Barlow Condensed scale
             h1 = page.locator("h1:visible").first
@@ -230,7 +240,7 @@ def test_legacy_v1_migration_upgrades_to_cyber_cobalt_dark(ctx: RunContext) -> N
     with open_app_context(ctx, viewport=DESKTOP, color_scheme="light", seed_data=empty_v1, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
         assert page.evaluate("() => document.documentElement.classList.contains('dark')") is True
         assert_color_matches(get_workspace_bg_rgba(page), DARK_TOKENS["surface"], label="upgraded dark surface")
-        assert len(get_habit_card_ids(page)) == 6
+        assert len(get_habit_card_ids(page)) == 7
 
     user_v1 = {
         "version": 1,
@@ -273,23 +283,23 @@ def test_today_checkin_filter_chips_and_progress_sync(ctx: RunContext) -> None:
         assert_zero_shadows_and_blur(page)
         expect(mascot).to_have_count(0, timeout=2_800)
 
-        expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("5 / 6")
-        expect(visible_testid(page, "daily-progress-percent")).to_contain_text("83%")
+        expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("5 / 7")
+        expect(visible_testid(page, "daily-progress-percent")).to_contain_text("71%")
         ring_after = get_svg_ring_metrics(visible_testid(page, "progress-ring-svg"))
         assert ring_after["dashoffset"] < ring_before["dashoffset"]
 
         # Filter chips
         visible_testid(page, "filter-remaining").click()
-        assert get_habit_card_ids(page) == ["stitch-6"]
+        assert get_habit_card_ids(page) == ["stitch-6", "stitch-7"]
         visible_testid(page, "filter-completed").click()
         assert len(get_habit_card_ids(page)) == 5
         visible_testid(page, "filter-all").click()
-        assert len(get_habit_card_ids(page)) == 6
+        assert len(get_habit_card_ids(page)) == 7
 
         # Uncheck restores and does NOT trigger mascot celebration
         card5.click()
         expect(card5).to_have_attribute("aria-pressed", "false")
-        expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("4 / 6")
+        expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("4 / 7")
         page.wait_for_timeout(120)
         expect(page.get_by_test_id("mascot-celebration")).to_have_count(0)
 
@@ -297,8 +307,9 @@ def test_today_checkin_filter_chips_and_progress_sync(ctx: RunContext) -> None:
     with open_app_context(ctx, viewport=MOBILE, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
         visible_testid(page, "habit-card-stitch-5").click()
         visible_testid(page, "habit-card-stitch-6").click()
+        visible_testid(page, "habit-card-stitch-7").click()
         expect(visible_testid(page, "daily-progress-percent")).to_contain_text("100%")
-        expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("6 / 6")
+        expect(visible_testid(page, "daily-progress-ratio")).to_contain_text("7 / 7")
         assert_no_horizontal_overflow(page)
 
 
@@ -386,8 +397,16 @@ def test_new_daily_habit_modal_create_escape_and_backdrop(ctx: RunContext) -> No
         page.keyboard.press("Escape")
         expect(modal).to_have_count(0)
 
-        # Create a Night habit with optional note and 5d weekly target
+        # Verify 25 3D depictions picker + live auto-inference on name typing
         visible_testid(page, "new-habit-btn").click()
+        expect(modal.locator('[data-testid^="habit-icon-"]')).to_have_count(25)
+        visible_testid(page, "habit-name-input").fill("Guided Meditation")
+        expect(visible_testid(page, "habit-icon-meditation")).to_have_attribute("aria-pressed", "true")
+        preview = visible_testid(page, "habit-modal-card-preview")
+        expect(preview).to_contain_text("Guided Meditation")
+        expect(preview.locator('[data-habit-icon="meditation"]')).to_be_visible()
+
+        # Create a Night habit with optional note and 5d weekly target
         visible_testid(page, "habit-name-input").fill("Evening Stretch & <Journal>")
         visible_testid(page, "habit-desc-input").fill("Right after dinner")
         visible_testid(page, "habit-time-select").select_option("night")
@@ -396,7 +415,7 @@ def test_new_daily_habit_modal_create_escape_and_backdrop(ctx: RunContext) -> No
         expect(modal).to_have_count(0)
 
         ids = get_habit_card_ids(page)
-        assert len(ids) == 7
+        assert len(ids) == 8
         new_id = ids[-1]
         new_card = visible_testid(page, f"habit-card-{new_id}")
         expect(new_card).to_contain_text("Evening Stretch & <Journal>")
@@ -407,6 +426,8 @@ def test_new_daily_habit_modal_create_escape_and_backdrop(ctx: RunContext) -> No
         assert stored is not None
         created = next(h for h in stored["habits"] if h["id"] == new_id)
         assert created["description"] == "Right after dinner"
+        assert created["icon"] in ("yoga", "journal")
+        expect(new_card.locator(f'[data-habit-icon="{created["icon"]}"]')).to_be_visible()
 
 
 def test_streaks_kpis_monthly_calendar_and_past_day_inspector(ctx: RunContext) -> None:
@@ -456,7 +477,7 @@ def test_routines_grouping_toggle_reorder_and_add_in_window(ctx: RunContext) -> 
     with open_app_context(ctx, viewport=DESKTOP, clock_iso="2026-12-06T12:00:00Z") as (_, page, _):
         click_nav(page, "routines")
         expect(visible_testid(page, "routines-view")).to_be_visible()
-        expect(visible_testid(page, "routine-group-morning")).to_contain_text("2 / 2 DONE")
+        expect(visible_testid(page, "routine-group-morning")).to_contain_text("2 / 3 DONE")
         expect(visible_testid(page, "routine-group-evening")).to_contain_text("0 / 1 DONE")
         assert page.locator('[data-testid="routine-up-stitch-1"]').count() == 0
 
@@ -467,15 +488,16 @@ def test_routines_grouping_toggle_reorder_and_add_in_window(ctx: RunContext) -> 
         # Manage mode unlocks scoped within-group Up/Down buttons
         visible_testid(page, "toggle-manage-routines").click()
         expect(visible_testid(page, "routine-up-stitch-1")).to_be_disabled()
-        expect(visible_testid(page, "routine-down-stitch-2")).to_be_disabled()
+        expect(visible_testid(page, "routine-down-stitch-7")).to_be_disabled()
         visible_testid(page, "routine-down-stitch-1").click()
         expect(visible_testid(page, "routine-up-stitch-1")).to_be_enabled()
         page.reload(wait_until="domcontentloaded")
         click_nav(page, "routines")
         morning_buttons = visible_testid(page, "routine-group-morning").locator('[data-testid^="routine-toggle-"]')
-        assert [morning_buttons.nth(i).get_attribute("data-testid") for i in range(2)] == [
+        assert [morning_buttons.nth(i).get_attribute("data-testid") for i in range(3)] == [
             "routine-toggle-stitch-2",
             "routine-toggle-stitch-1",
+            "routine-toggle-stitch-7",
         ]
 
         # Add in Night window defaults timeOfDay select to night
@@ -557,7 +579,7 @@ def test_settings_profile_theme_week_start_reminders_json_and_reset(ctx: RunCont
         page.reload(wait_until="domcontentloaded")
         expect(visible_testid(page, "today-empty-state")).to_be_visible()
         visible_testid(page, "load-starters-btn").click()
-        assert len(get_habit_card_ids(page)) == 6
+        assert len(get_habit_card_ids(page)) == 7
 
 
 def test_offline_pwa_service_worker_reload_and_crud(ctx: RunContext) -> None:
@@ -568,7 +590,7 @@ def test_offline_pwa_service_worker_reload_and_crud(ctx: RunContext) -> None:
         assert ensure_sw_controlling(page), "Service Worker did not activate and control page"
         context.set_offline(True)
         page.reload(wait_until="domcontentloaded")
-        assert len(get_habit_card_ids(page)) == 6
+        assert len(get_habit_card_ids(page)) == 7
         visible_testid(page, "habit-card-stitch-5").click()
         expect(visible_testid(page, "habit-card-stitch-5")).to_have_attribute("aria-pressed", "true")
         assert read_storage_data(page)["logs"]["2026-12-06"]["stitch-5"] is True

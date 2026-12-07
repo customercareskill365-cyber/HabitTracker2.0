@@ -9,22 +9,31 @@ export type HabitColorId =
   | 'lime';
 
 export type HabitIconId =
-  | 'flame'
-  | 'droplets'
+  | 'meditation'
   | 'book'
+  | 'droplets'
   | 'dumbbell'
+  | 'brain'
   | 'moon'
-  | 'sun'
-  | 'heart'
+  | 'sparkles'
+  | 'footprints'
+  | 'yoga'
+  | 'journal'
+  | 'nutrition'
   | 'code'
   | 'music'
-  | 'leaf'
   | 'coffee'
-  | 'sparkles'
+  | 'sun'
+  | 'heart'
+  | 'flame'
+  | 'leaf'
   | 'target'
   | 'zap'
-  | 'brain'
-  | 'footprints';
+  | 'vitamins'
+  | 'language'
+  | 'finance'
+  | 'cleaning'
+  | 'cycling';
 
 export type HabitTimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night' | 'all-day';
 

@@ -6,11 +6,14 @@ import {
   calculateDailyMomentumStreak,
   calculateHabitStats,
   calculateWeeklyConsistency,
+  getHabitIconLabel,
   getHabitWeekTrail,
   getTimeOfDayLabel,
   getTopActiveStreakHabit,
   HABIT_COLORS,
   HABIT_ICON_IDS,
+  HABIT_ICON_META,
+  inferHabitIconFromName,
   isHabitCompleted,
   TIME_OF_DAY_OPTIONS,
 } from '../../src/utils/habits.ts';
@@ -31,7 +34,7 @@ function makeHabit(overrides: Partial<Habit> = {}): Habit {
 }
 
 describe('habits utilities & metadata', () => {
-  it('preserves all 8 HABIT_COLORS with required properties and 16 icon IDs', () => {
+  it('preserves all 8 HABIT_COLORS with required properties and 25 3D depiction IDs', () => {
     const colorKeys = Object.keys(HABIT_COLORS);
     assert.equal(colorKeys.length, 8);
     assert.equal(colorKeys[0], 'sky');
@@ -48,7 +51,27 @@ describe('habits utilities & metadata', () => {
       assert.ok(theme.dot);
     }
 
-    assert.equal(HABIT_ICON_IDS.length, 16);
+    assert.equal(HABIT_ICON_IDS.length, 25);
+    assert.equal(HABIT_ICON_META.length, 25);
+    assert.equal(new Set(HABIT_ICON_IDS).size, 25);
+    assert.equal(getHabitIconLabel('meditation'), 'Meditation');
+    assert.equal(getHabitIconLabel('book'), 'Reading');
+  });
+
+  it('infers matching 3D depictions accurately from habit names', () => {
+    assert.equal(inferHabitIconFromName('Meditation'), 'meditation');
+    assert.equal(inferHabitIconFromName('Morning Guided Meditation'), 'meditation');
+    assert.equal(inferHabitIconFromName('Read 25 Pages'), 'book');
+    assert.equal(inferHabitIconFromName('2L Hydration'), 'droplets');
+    assert.equal(inferHabitIconFromName('30m Strength & Mobility'), 'dumbbell');
+    assert.equal(inferHabitIconFromName('90m Deep Study'), 'brain');
+    assert.equal(inferHabitIconFromName('Sketchbook / Design Practice'), 'sparkles');
+    assert.equal(inferHabitIconFromName('No Screens After 10:30 PM'), 'moon');
+    assert.equal(inferHabitIconFromName('Morning Yoga Flow'), 'yoga');
+    assert.equal(inferHabitIconFromName('Daily Gratitude Journal'), 'journal');
+    assert.equal(inferHabitIconFromName('Spanish Vocabulary'), 'language');
+    assert.equal(inferHabitIconFromName('Save Money Monthly'), 'finance');
+    assert.equal(inferHabitIconFromName('Random Custom Thing'), null);
   });
 
   it('exposes all 5 TIME_OF_DAY_OPTIONS including night and defaults missing timeOfDay to All Day', () => {

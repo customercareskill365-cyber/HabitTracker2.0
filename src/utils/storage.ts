@@ -10,11 +10,18 @@ import type {
   ThemeMode,
 } from '../types/habit.ts';
 import { addDays, getTodayKey, isValidDateKey } from './dates.ts';
-import { clampWeeklyTarget, HABIT_COLORS, HABIT_ICON_IDS, TIME_OF_DAY_OPTIONS } from './habits.ts';
+import {
+  clampWeeklyTarget,
+  HABIT_COLORS,
+  HABIT_ICON_IDS,
+  inferHabitIconFromName,
+  TIME_OF_DAY_OPTIONS,
+} from './habits.ts';
 
 export const STORAGE_KEY = 'gogigi_data_v1';
 export const CURRENT_VERSION = 2;
 export const NOTIFIED_KEY_PREFIX = 'gogigi_notified_';
+export const MEDITATION_SEED_KEY = 'gogigi_meditation_seeded_v1';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -83,6 +90,14 @@ export const STARTER_HABITS: Omit<Habit, 'id' | 'order' | 'archived' | 'createdA
     targetDaysPerWeek: 7,
     timeOfDay: 'night',
   },
+  {
+    name: 'Meditation',
+    description: '10m mindful breathwork',
+    icon: 'meditation',
+    color: 'indigo',
+    targetDaysPerWeek: 7,
+    timeOfDay: 'morning',
+  },
 ];
 
 /**
@@ -121,6 +136,8 @@ export function createShowcaseData(todayKey: string = getTodayKey()): GogigiData
   // No Screens After 10:30 PM: 4-day streak ending yesterday (today pending)
   for (let d = 1; d <= 4; d++) mark(-d, 'stitch-6');
   mark(-6, 'stitch-6');
+  // Meditation: 7-day streak ending yesterday (ready to check in today for celebration test)
+  for (let d = 1; d <= 7; d++) mark(-d, 'stitch-7');
 
   return {
     version: CURRENT_VERSION,
@@ -322,6 +339,59 @@ export function loadGogigiData(): GogigiData {
         logs,
         settings: upgradedSettings,
       };
+    }
+
+    const isStitchShowcase =
+      habits.some((h) => h.id === 'stitch-1') && habits.some((h) => h.id === 'stitch-2');
+
+    if (isStitchShowcase && storage.getItem(MEDITATION_SEED_KEY) !== '1') {
+      let mutated = false;
+      for (const h of habits) {
+        if (h.icon === 'target') {
+          const inferred = inferHabitIconFromName(h.name);
+          if (inferred) {
+            h.icon = inferred;
+            mutated = true;
+          }
+        }
+      }
+
+      if (!habits.some((h) => h.id === 'stitch-7' || /meditat/i.test(h.name))) {
+        const medStarter = STARTER_HABITS.find((s) => s.icon === 'meditation');
+        if (medStarter) {
+          const todayKey = getTodayKey();
+          const maxOrder = habits.reduce((m, h) => Math.max(m, h.order), -1);
+          habits.push({
+            ...medStarter,
+            id: 'stitch-7',
+            order: maxOrder + 1,
+            archived: false,
+            createdAt: `${todayKey}T00:00:00.000Z`,
+          });
+          for (let d = 1; d <= 7; d++) {
+            const k = addDays(todayKey, -d);
+            if (!logs[k]) logs[k] = {};
+            logs[k]['stitch-7'] = true;
+          }
+          mutated = true;
+        }
+      }
+
+      const upgraded: GogigiData = {
+        version: CURRENT_VERSION,
+        habits,
+        logs,
+        settings,
+      };
+      try {
+        storage.setItem(MEDITATION_SEED_KEY, '1');
+        if (mutated) {
+          storage.setItem(STORAGE_KEY, JSON.stringify(upgraded));
+        }
+      } catch {
+        // Ignore storage quota issues during optional seed upgrade
+      }
+      return upgraded;
     }
 
     return {

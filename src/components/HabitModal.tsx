@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Archive, Trash2 } from 'lucide-react';
 import type { Habit, HabitColorId, HabitIconId, HabitTimeOfDay } from '../types/habit';
-import { TIME_OF_DAY_OPTIONS } from '../utils/habits';
+import {
+  getHabitIconLabel,
+  HABIT_ICON_META,
+  inferHabitIconFromName,
+  TIME_OF_DAY_OPTIONS,
+} from '../utils/habits';
+import { HabitIllustration3D } from './HabitIllustration3D';
 import { CloseIcon } from './StitchIcons';
 
 export interface HabitModalProps {
@@ -32,6 +38,10 @@ export function HabitModal({
 }: HabitModalProps) {
   const [name, setName] = useState(editingHabit?.name ?? '');
   const [description, setDescription] = useState(editingHabit?.description ?? '');
+  const [icon, setIcon] = useState<HabitIconId>(
+    () => editingHabit?.icon ?? inferHabitIconFromName(editingHabit?.name ?? '') ?? 'meditation',
+  );
+  const [manualIcon, setManualIcon] = useState<boolean>(() => Boolean(editingHabit));
   const [timeOfDay, setTimeOfDay] = useState<HabitTimeOfDay>(
     editingHabit?.timeOfDay ?? defaultTimeOfDay,
   );
@@ -64,6 +74,16 @@ export function HabitModal({
 
   if (!isOpen) return null;
 
+  const handleNameChange = (nextName: string) => {
+    setName(nextName);
+    if (!manualIcon) {
+      const matched = inferHabitIconFromName(nextName);
+      if (matched !== null) {
+        setIcon(matched);
+      }
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
@@ -71,7 +91,7 @@ export function HabitModal({
     onSave({
       name: trimmed,
       description: description.trim() || undefined,
-      icon: editingHabit?.icon ?? 'target',
+      icon,
       color: editingHabit?.color ?? 'sky',
       targetDaysPerWeek,
       timeOfDay,
@@ -124,10 +144,79 @@ export function HabitModal({
               required
               maxLength={60}
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., 20m Vocabulary Review"
+              onChange={(e) => handleNameChange(e.target.value)}
+              placeholder="e.g., Morning Meditation"
               className={inputBase}
             />
+          </div>
+
+          {/* Live 3D Card Preview */}
+          <div
+            data-testid="habit-modal-card-preview"
+            className="rounded-md bg-surface-container-low border border-outline-variant p-gutter-sm flex items-center justify-between gap-gutter-sm"
+          >
+            <div className="flex items-center gap-gutter-sm min-w-0">
+              <div className="w-14 h-14 shrink-0 rounded-md bg-surface-container-lowest border border-primary-container p-1 flex items-center justify-center">
+                <HabitIllustration3D icon={icon} className="w-full h-full" />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="font-label text-label-sm uppercase text-primary">
+                  3D Card Preview
+                </span>
+                <span className="font-title text-title-md text-on-surface truncate">
+                  {name.trim() || 'Morning Meditation'}
+                </span>
+                <span className="font-label text-label-sm text-outline">
+                  {getHabitIconLabel(icon)}
+                </span>
+              </div>
+            </div>
+            <span className="shrink-0 font-label text-label-sm px-gutter-sm py-1 rounded border bg-surface-container-high text-primary border-outline-variant">
+              Check in
+            </span>
+          </div>
+
+          {/* 3D Depiction Picker Grid (25 Illustrations) */}
+          <div className="flex flex-col gap-gutter-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-label text-label-md text-on-surface">3D Illustration</span>
+              <span className="font-label text-label-sm text-primary">
+                {getHabitIconLabel(icon)}
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="Choose 3D habit depiction"
+              className="grid grid-cols-5 gap-1.5 max-h-44 overflow-y-auto p-1.5 rounded bg-surface-container-lowest border border-outline-variant"
+            >
+              {HABIT_ICON_META.map((meta) => {
+                const selected = icon === meta.id;
+                return (
+                  <button
+                    key={meta.id}
+                    type="button"
+                    data-testid={`habit-icon-${meta.id}`}
+                    aria-pressed={selected}
+                    aria-label={meta.label}
+                    title={meta.label}
+                    onClick={() => {
+                      setIcon(meta.id);
+                      setManualIcon(true);
+                    }}
+                    className={`rounded p-1 border flex flex-col items-center gap-0.5 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary cursor-pointer ${
+                      selected
+                        ? 'bg-surface-container-high border-primary'
+                        : 'bg-surface-container border-outline-variant hover:border-primary'
+                    }`}
+                  >
+                    <HabitIllustration3D icon={meta.id} completed={selected} className="w-9 h-9" />
+                    <span className="font-label text-[10px] leading-tight text-on-surface-variant truncate w-full text-center">
+                      {meta.label.split(' ')[0]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Optional Note / Cue */}

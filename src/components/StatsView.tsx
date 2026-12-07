@@ -8,6 +8,7 @@ import {
   getTimeOfDayLabel,
 } from '../utils/habits';
 import { CalendarView } from './CalendarView';
+import { HabitIllustration3D } from './HabitIllustration3D';
 import { FireIcon } from './StitchIcons';
 
 export interface StatsViewProps {
@@ -140,14 +141,19 @@ export function StatsView({
                 className="pb-gutter-md border-b border-outline-variant last:border-b-0 last:pb-0 flex flex-col gap-gutter-sm"
               >
                 <div className="flex items-center justify-between gap-gutter-sm">
-                  <div className="min-w-0">
-                    <h3 className="font-title text-title-md text-on-surface truncate">
-                      {habit.name}
-                    </h3>
-                    <p className="font-mono text-mono-md text-on-surface-variant tabular-nums">
-                      {getTimeOfDayLabel(habit.timeOfDay)} · {stats.totalCompletions} total · Best{' '}
-                      {stats.bestStreak}d · {stats.weeklyCompletions}/{habit.targetDaysPerWeek} wk
-                    </p>
+                  <div className="flex items-center gap-gutter-sm min-w-0">
+                    <div className="w-10 h-10 shrink-0 rounded bg-surface-container-lowest border border-outline-variant p-0.5 flex items-center justify-center">
+                      <HabitIllustration3D icon={habit.icon} className="w-full h-full" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-title text-title-md text-on-surface truncate">
+                        {habit.name}
+                      </h3>
+                      <p className="font-mono text-mono-md text-on-surface-variant tabular-nums">
+                        {getTimeOfDayLabel(habit.timeOfDay)} · {stats.totalCompletions} total · Best{' '}
+                        {stats.bestStreak}d · {stats.weeklyCompletions}/{habit.targetDaysPerWeek} wk
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-gutter-sm shrink-0">
@@ -215,9 +221,14 @@ export function StatsView({
                   key={h.id}
                   className="flex items-center justify-between gap-gutter-sm p-gutter-sm rounded bg-surface-container-low border border-outline-variant"
                 >
-                  <span className="font-body text-body-md text-on-surface-variant truncate">
-                    {h.name}
-                  </span>
+                  <div className="flex items-center gap-gutter-sm min-w-0">
+                    <div className="w-8 h-8 shrink-0 rounded bg-surface-container-lowest border border-outline-variant p-0.5 flex items-center justify-center">
+                      <HabitIllustration3D icon={h.icon} className="w-full h-full" />
+                    </div>
+                    <span className="font-body text-body-md text-on-surface-variant truncate">
+                      {h.name}
+                    </span>
+                  </div>
                   <div className="flex items-center gap-gutter-xs shrink-0">
                     <button
                       type="button"

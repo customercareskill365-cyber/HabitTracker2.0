@@ -16,6 +16,7 @@ import {
   isHabitCompleted,
 } from '../utils/habits';
 import { ProgressSummaryRail } from './ProgressSummaryRail';
+import { HabitIllustration3D } from './HabitIllustration3D';
 import {
   AddIcon,
   ArrowDownIcon,
@@ -444,7 +445,7 @@ export function TodayView({
                 : 'No check-ins yet for this day. Tap a habit to check in.'}
             </div>
           ) : (
-            <div className="flex flex-col gap-gutter-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 gap-gutter-md">
               {visibleHabits.map((habit) => {
                 const fullIdx = habits.findIndex((h) => h.id === habit.id);
                 return (
@@ -522,51 +523,80 @@ function HabitCard({
     ? 'rounded-md bg-surface-container-high border border-primary-container hover:bg-surface-bright transition-colors duration-state-change ease-state-change'
     : 'rounded-md bg-surface-container border border-outline-variant hover:border-primary hover:bg-surface-container-high transition-colors duration-state-change ease-state-change';
 
-  const leftContent = (
-    <span className="flex items-center gap-gutter-sm lg:gap-gutter-md min-w-0">
-      <span
-        className={`w-8 h-8 lg:w-9 lg:h-9 shrink-0 rounded flex items-center justify-center border transition-colors duration-state-change ease-state-change ${
-          done
-            ? 'bg-primary-container text-on-primary-container border-primary animate-check-pop'
-            : 'bg-surface-container-lowest text-outline border-outline-variant'
-        }`}
-        aria-hidden="true"
-      >
-        {done ? (
-          <CheckIcon className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
-        ) : (
-          <span className="w-3.5 h-3.5 lg:w-4 lg:h-4 rounded-full border-[1.75px] border-current" />
-        )}
-      </span>
+  const statusPill = (
+    <span
+      className={`inline-flex items-center gap-1 shrink-0 font-label text-label-sm px-2.5 py-1 rounded border transition-colors duration-state-change ease-state-change ${
+        done
+          ? 'bg-primary-container text-on-primary-container border-primary animate-check-pop'
+          : 'bg-surface-container-high text-primary border-outline-variant'
+      }`}
+    >
+      {done ? (
+        <CheckIcon className="w-3.5 h-3.5 shrink-0" />
+      ) : (
+        <span
+          className="w-2.5 h-2.5 rounded-full border-[1.75px] border-current shrink-0"
+          aria-hidden="true"
+        />
+      )}
+      <span>{done ? 'Done' : 'Check in'}</span>
+    </span>
+  );
 
-      <span className="flex flex-col lg:gap-gutter-xs min-w-0">
-        <span className="font-title text-title-md text-on-surface [overflow-wrap:anywhere]">
-          {habit.name}
-        </span>
+  const cardHeader = (
+    <div className="w-full flex items-start justify-between gap-gutter-sm">
+      <div className="flex items-center gap-gutter-sm lg:gap-gutter-md min-w-0">
+        <div
+          className={`w-16 h-16 lg:w-[72px] lg:h-[72px] shrink-0 rounded-md bg-surface-container-lowest border p-1.5 flex items-center justify-center transition-colors duration-state-change ease-state-change ${
+            done ? 'border-primary-container' : 'border-outline-variant'
+          }`}
+        >
+          <HabitIllustration3D icon={habit.icon} completed={done} className="w-full h-full" />
+        </div>
 
-        {/* Mobile & Tablet compact subtitle */}
-        <span className="lg:hidden font-label text-label-sm text-on-surface-variant whitespace-nowrap">
-          {timeLabel} •{' '}
-          <span className="font-mono text-secondary tabular-nums">{stats.currentStreak}d</span>
-        </span>
-
-        {/* Desktop subtitle */}
-        <span className="hidden lg:flex items-center gap-gutter-sm whitespace-nowrap">
-          <span className="font-label text-label-sm text-on-surface-variant">{timeLabel}</span>
-          <span className="text-on-surface-variant" aria-hidden="true">
-            •
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <span className="font-title text-title-md text-on-surface [overflow-wrap:anywhere]">
+            {habit.name}
           </span>
-          <span className="font-mono text-mono-md text-secondary tabular-nums">
-            {stats.currentStreak}d streak
-          </span>
-        </span>
 
-        {habit.description && (
-          <span className="font-body text-label-sm text-outline [overflow-wrap:anywhere]">
-            {habit.description}
+          <span className="font-label text-label-sm text-on-surface-variant whitespace-nowrap">
+            {timeLabel} •{' '}
+            <span className="font-mono text-secondary tabular-nums">{stats.currentStreak}d streak</span>
           </span>
-        )}
-      </span>
+
+          {habit.description && (
+            <span className="font-body text-label-sm text-outline [overflow-wrap:anywhere]">
+              {habit.description}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {statusPill}
+    </div>
+  );
+
+  const trailStrip = (
+    <span
+      data-testid={`habit-trail-${habit.id}`}
+      className="flex items-center gap-1 lg:gap-gutter-xs"
+      role="img"
+      aria-label={`Last 7 days: ${trail.filter((d) => d.completed).length} of 7 checked in`}
+    >
+      {trail.map((d) => (
+        <span
+          key={d.dateKey}
+          className={`w-2 h-2 lg:w-2.5 lg:h-2.5 rounded-full ${
+            d.completed
+              ? d.isEndDay
+                ? 'bg-secondary-container'
+                : 'bg-primary-container'
+              : `bg-surface-container-lowest border ${
+                  d.isEndDay ? 'border-primary' : 'border-outline-variant'
+                }`
+          }`}
+        />
+      ))}
     </span>
   );
 
@@ -578,44 +608,16 @@ function HabitCard({
         aria-pressed={done}
         aria-label={`${done ? 'Undo check-in for' : 'Check in'} ${habit.name}`}
         onClick={onToggle}
-        className={`w-full p-gutter-md flex items-center justify-between gap-gutter-sm lg:gap-gutter-md text-left focus-visible:outline-none focus-visible:ring-2 ${
+        className={`w-full p-gutter-md flex flex-col justify-between gap-gutter-sm text-left focus-visible:outline-none focus-visible:ring-2 ${
           done ? 'focus-visible:ring-secondary' : 'focus-visible:ring-primary'
         } cursor-pointer ${cardSurfaceClass}`}
       >
-        {leftContent}
+        {cardHeader}
 
-        <span className="flex items-center gap-gutter-md shrink-0">
-          <span
-            data-testid={`habit-trail-${habit.id}`}
-            className="flex items-center gap-1 lg:gap-gutter-xs"
-            role="img"
-            aria-label={`Last 7 days: ${trail.filter((d) => d.completed).length} of 7 checked in`}
-          >
-            {trail.map((d) => (
-              <span
-                key={d.dateKey}
-                className={`w-2 h-2 lg:w-2.5 lg:h-2.5 rounded-full ${
-                  d.completed
-                    ? d.isEndDay
-                      ? 'bg-secondary-container'
-                      : 'bg-primary-container'
-                    : `bg-surface-container-lowest border ${
-                        d.isEndDay ? 'border-primary' : 'border-outline-variant'
-                      }`
-                }`}
-              />
-            ))}
-          </span>{' '}
-          <span
-            className={`hidden lg:inline font-label text-label-md px-gutter-sm py-gutter-xs rounded border ${
-              done
-                ? 'bg-surface-container-lowest text-secondary border-neon-cobalt'
-                : 'bg-surface-container-high text-primary border-outline-variant'
-            }`}
-          >
-            {done ? 'Done' : 'Check in'}
-          </span>
-        </span>
+        <div className="w-full flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-outline-variant/60">
+          <span className="font-label text-label-sm text-outline">7-Day Trail</span>
+          {trailStrip}
+        </div>
       </button>
     );
   }
@@ -626,7 +628,7 @@ function HabitCard({
   return (
     <div
       data-testid={`habit-card-${habit.id}`}
-      className={`w-full p-gutter-md flex items-center justify-between gap-gutter-sm ${cardSurfaceClass}`}
+      className={`w-full p-gutter-md flex flex-col justify-between gap-gutter-sm ${cardSurfaceClass}`}
     >
       <button
         type="button"
@@ -634,45 +636,48 @@ function HabitCard({
         aria-pressed={done}
         aria-label={`${done ? 'Undo check-in for' : 'Check in'} ${habit.name}`}
         onClick={onToggle}
-        className="flex-1 min-w-0 flex items-center text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary rounded cursor-pointer"
+        className="w-full flex items-start text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary rounded cursor-pointer"
       >
-        {leftContent}
+        {cardHeader}
       </button>
 
-      <div className="flex items-center gap-gutter-xs shrink-0">
-        {canReorder && (
-          <>
-            <button
-              type="button"
-              data-testid={`habit-up-${habit.id}`}
-              aria-label={`Move ${habit.name} up`}
-              disabled={isFirst}
-              onClick={() => onReorder('up')}
-              className={manageBtn}
-            >
-              <ArrowUpIcon className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              data-testid={`habit-down-${habit.id}`}
-              aria-label={`Move ${habit.name} down`}
-              disabled={isLast}
-              onClick={() => onReorder('down')}
-              className={manageBtn}
-            >
-              <ArrowDownIcon className="w-4 h-4" />
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          data-testid={`habit-edit-${habit.id}`}
-          aria-label={`Edit ${habit.name}`}
-          onClick={onEdit}
-          className={manageBtn}
-        >
-          <EditIcon className="w-4 h-4" />
-        </button>
+      <div className="w-full flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-outline-variant/60">
+        {trailStrip}
+        <div className="flex items-center gap-gutter-xs shrink-0">
+          {canReorder && (
+            <>
+              <button
+                type="button"
+                data-testid={`habit-up-${habit.id}`}
+                aria-label={`Move ${habit.name} up`}
+                disabled={isFirst}
+                onClick={() => onReorder('up')}
+                className={manageBtn}
+              >
+                <ArrowUpIcon className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                data-testid={`habit-down-${habit.id}`}
+                aria-label={`Move ${habit.name} down`}
+                disabled={isLast}
+                onClick={() => onReorder('down')}
+                className={manageBtn}
+              >
+                <ArrowDownIcon className="w-4 h-4" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            data-testid={`habit-edit-${habit.id}`}
+            aria-label={`Edit ${habit.name}`}
+            onClick={onEdit}
+            className={manageBtn}
+          >
+            <EditIcon className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </div>
   );
