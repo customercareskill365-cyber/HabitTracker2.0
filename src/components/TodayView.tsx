@@ -307,16 +307,9 @@ export function TodayView({
 
         <div className="col-span-7 flex flex-col gap-gutter-sm">
           <div className="flex items-center justify-between gap-gutter-sm">
-            <div className="flex items-center gap-gutter-sm">
-              <span className="font-label text-label-md text-on-surface-variant">
-                {isCurrentWeek ? "This Week's Consistency" : `Week of ${weekRangeLabel}`}
-              </span>
-              {!isCurrentWeek && (
-                <span className="font-label text-label-sm uppercase text-outline">
-                  ({weekRangeLabel})
-                </span>
-              )}
-            </div>
+            <span className="font-label text-label-md text-on-surface-variant">
+              {isCurrentWeek ? "This Week's Consistency" : `Week of ${weekRangeLabel}`}
+            </span>
             <div className="flex items-center gap-gutter-sm">
               <span
                 data-testid="weekly-consistency"
@@ -567,6 +560,12 @@ function HabitCard({
             {stats.currentStreak}d streak
           </span>
         </span>
+
+        {habit.description && (
+          <span className="font-body text-label-sm text-outline [overflow-wrap:anywhere]">
+            {habit.description}
+          </span>
+        )}
       </span>
     </span>
   );

@@ -173,6 +173,11 @@ export function RoutinesView({
                             {habit.targetDaysPerWeek}d/wk ·{' '}
                             <span className="text-secondary">{stats.currentStreak}d streak</span>
                           </span>
+                          {habit.description && (
+                            <span className="font-body text-label-sm text-outline [overflow-wrap:anywhere]">
+                              {habit.description}
+                            </span>
+                          )}
                         </span>
                       </button>
 

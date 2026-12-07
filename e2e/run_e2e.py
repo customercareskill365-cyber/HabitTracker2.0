@@ -400,6 +400,7 @@ def test_new_daily_habit_modal_create_escape_and_backdrop(ctx: RunContext) -> No
         expect(new_card).to_contain_text("Evening Stretch & <Journal>")
         expect(new_card).to_contain_text("Night")
         expect(new_card).to_contain_text("0d streak")
+        expect(new_card).to_contain_text("Right after dinner")
         stored = read_storage_data(page)
         assert stored is not None
         created = next(h for h in stored["habits"] if h["id"] == new_id)
