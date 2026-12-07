@@ -26,3 +26,6 @@ dist-ssr
 # Python cache
 __pycache__/
 *.py[cod]
+
+# Local agent artifacts
+.agents/

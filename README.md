@@ -1,32 +1,43 @@
-# React + TypeScript + Vite
+# GOGIGI — Daily Habit Tracker PWA
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A local-first, offline-ready daily habit tracker Progressive Web App built with **React 19**, **Vite 8**, **TypeScript 7**, **Tailwind CSS v4**, and **vite-plugin-pwa**, styled after the **Gogigi — Cyber Cobalt** design system.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Today (`Today's Check-In`)**: Hero streak momentum banner, interactive 7-day consistency strip (tap any past day or today to log/edit), `All / Remaining / Completed` filter chips, one-tap check-in cards with 7-day completion trails, `Manage` mode (reorder ↑/↓, edit), plus responsive progress bars and SVG completion rings across Mobile, Tablet, and Desktop.
+- **New Daily Habit Modal**: Create and edit Target Habits with Name, Time of Day (`Morning`, `Afternoon`, `Evening`, `Night`, `All Day`), Weekly Target (`1–7 days/wk`), Archive, and 2-step Delete.
+- **Streaks (`Streaks & History`)**: Overview KPIs (`Check-ins`, `Best Streak`, `30-Day Avg`), interactive Monthly Calendar with single-habit filter pills and past-day inspector, per-habit 30-day consistency breakdown, and Archived Habits manager (Restore / 2-step Delete).
+- **Routines (`Daily Routines`)**: Habits grouped by time window (`Morning`, `Afternoon`, `Evening`, `Night`, `All Day`) with live completion ratios, quick check-ins, reordering, and window-specific `+ Add`.
+- **Settings & Offline PWA**: Editable Display Name, `Dark / Light / System` theme switcher (Cyber Cobalt Dark default + Arctic Cobalt Light), `Mon / Sun` week start, daily browser & in-app reminder notifications (`00:xx` midnight precision), validated JSON backup export/import, 2-step Reset All Data, and full Workbox Service Worker offline caching with bundled `@fontsource` fonts (`Barlow Condensed`, `Commissioner`, `Fragment Mono`).
 
-## React Compiler
+## Tech Stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Frontend**: React 19, TypeScript 7 (`erasableSyntaxOnly`, `verbatimModuleSyntax`), Tailwind CSS v4 (`@tailwindcss/vite`)
+- **Fonts & Icons**: `@fontsource/barlow-condensed`, `@fontsource/commissioner`, `@fontsource/fragment-mono`, inline vector SVGs (`StitchIcons.tsx` & `lucide-react`)
+- **PWA**: `vite-plugin-pwa` (Workbox `generateSW`, `clientsClaim`, `skipWaiting`)
+- **Testing**: `node --test` (56 unit tests in `tests/unit/`) + Python Playwright (`e2e/run_e2e.py`)
 
-## Expanding the Oxlint configuration
+## Run Locally (Git Bash / Terminal)
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+- **Development server:**
+  ```bash
+  npm run dev
+  ```
+- **Production + PWA preview:**
+  ```bash
+  npm run build && npm run preview
+  ```
+- **Lint, Typecheck & Unit Tests:**
+  ```bash
+  npm run lint
+  npx tsc -b --noEmit
+  npm test
+  ```
+- **End-to-End Playwright Suite (against `dist/`):**
+  ```bash
+  /opt/pyenv/shims/python e2e/run_e2e.py
+  ```
